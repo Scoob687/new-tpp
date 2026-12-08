@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+release/
+data/
+*.db
+*.db-journal
+*.db.tmp
+.DS_Store
+*.log
