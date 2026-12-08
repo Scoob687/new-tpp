@@ -726,29 +726,47 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                               ))}
                             </select>
 
-                            {/* Walking / Riding Checkbox */}
-                            <label
-                              className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
-                                m.isWalking
-                                  ? 'border-sky-300 bg-sky-50 text-sky-800'
-                                  : 'border-slate-200 bg-white text-slate-600'
-                              }`}
-                              title="Check if player is walking (unchecked = riding)"
+                            {/* Explicit Ride / Walk Selector */}
+                            <div
+                              className="inline-flex overflow-hidden rounded border border-slate-300 bg-white text-[11px] font-semibold"
+                              role="group"
+                              aria-label="Ride or Walk"
                             >
-                              <input
-                                type="checkbox"
-                                checked={Boolean(m.isWalking)}
-                                onChange={(e) => {
+                              <button
+                                type="button"
+                                onClick={() => {
                                   const next = [...localGroups];
                                   const mems = [...next[gIdx].members];
-                                  mems[mIdx] = { ...m, isWalking: e.target.checked };
+                                  mems[mIdx] = { ...m, isWalking: false };
                                   next[gIdx] = { ...g, members: mems };
                                   updateGroups(next);
                                 }}
-                                className="h-3.5 w-3.5 rounded text-sky-600"
-                              />
-                              <span>{m.isWalking ? 'Walk' : 'Ride'}</span>
-                            </label>
+                                className={`px-2 py-0.5 transition ${
+                                  !m.isWalking
+                                    ? 'bg-emerald-700 text-white'
+                                    : 'text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                Ride
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = [...localGroups];
+                                  const mems = [...next[gIdx].members];
+                                  mems[mIdx] = { ...m, isWalking: true };
+                                  next[gIdx] = { ...g, members: mems };
+                                  updateGroups(next);
+                                }}
+                                className={`border-l border-slate-300 px-2 py-0.5 transition ${
+                                  m.isWalking
+                                    ? 'bg-sky-700 text-white'
+                                    : 'text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                Walk
+                              </button>
+                            </div>
 
                             <button
                               type="button"

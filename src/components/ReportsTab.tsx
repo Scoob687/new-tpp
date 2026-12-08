@@ -3,6 +3,7 @@ import { toPng, toJpeg } from 'html-to-image';
 import { EventBundle } from '@shared/types';
 import {
   allocateStrokeDots,
+  buildCartSigns,
   buildIndividualLeaderboard,
   calculateEventPayouts,
   calculatePlayingHandicap,
@@ -164,7 +165,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
     }
   };
 
-  const groupPages = chunkArray(roundGroups, 2); // 2 scorecards or 2 cart signs per Letter page
+  const groupPages = chunkArray(roundGroups, 2); // 2 scorecards per Letter page
+  const cartSignPages = useMemo(
+    () => chunkArray(buildCartSigns(roundGroups), 2), // Max 2 riders per cart, 2 cart signs per Letter page
+    [roundGroups]
+  );
 
   return (
     <div className="space-y-5">
@@ -435,23 +440,24 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
             ))
           ))}
 
-        {/* 2. CART SIGNS */}
+        {/* 2. CART SIGNS (Only riders, max 2 per cart) */}
         {reportType === 'cart_signs' &&
-          (groupPages.length === 0 ? (
+          (cartSignPages.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              No pairing groups found for this round.
+              No riding players found for this round (walkers do not receive cart signs).
             </div>
           ) : (
-            groupPages.map((pair, pageIdx) => (
+            cartSignPages.map((pair, pageIdx) => (
               <div
                 key={pageIdx}
                 className="report-page mx-auto w-full max-w-[8.2in] space-y-8 rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
               >
-                {pair.map((g) => {
+                {pair.map((cart) => {
+                  const g = cart.group;
                   const venue = g.eventVenueId ? venueMap.get(g.eventVenueId) : bundle.venues[0];
                   return (
                     <div
-                      key={g.id}
+                      key={`${g.id}-cart-${cart.cartIndexInGroup}`}
                       className="flex min-h-[4.3in] flex-col justify-between rounded-2xl border-4 border-slate-900 p-8 text-center"
                     >
                       <div>
@@ -466,28 +472,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                         </div>
                       </div>
 
-                      <div className="my-4 space-y-2">
-                        {g.members
-                          .filter((m) => !m.isWalking)
-                          .map((m) => {
-                            const en = entryMap.get(m.eventEntryId);
-                            return (
-                              <div key={m.id} className="text-3xl font-extrabold text-slate-900">
-                                {en?.player ? `${en.player.firstName} ${en.player.lastName}` : ''}
-                              </div>
-                            );
-                          })}
-                        {g.members.every((m) => m.isWalking) && (
-                          <div className="text-lg font-semibold text-slate-400">
-                            All Players Walking
-                          </div>
-                        )}
+                      <div className="my-6 space-y-4">
+                        {cart.riders.map((m) => {
+                          const en = entryMap.get(m.eventEntryId);
+                          return (
+                            <div key={m.id} className="text-4xl font-extrabold text-slate-900">
+                              {en?.player ? `${en.player.firstName} ${en.player.lastName}` : ''}
+                            </div>
+                          );
+                        })}
                       </div>
 
                       <div className="flex items-center justify-between border-t-2 border-slate-200 pt-3 text-base font-bold text-slate-800">
-                        <span>Starting Hole: {g.startingHole}{g.startingWave}</span>
+                        <span>
+                          Starting Hole: {g.startingHole}
+                          {g.startingWave}
+                        </span>
                         <span>Tee Time: {g.teeTime}</span>
-                        <span>Group #{g.groupNumber}</span>
+                        <span>
+                          Group #{g.groupNumber}
+                          {cart.cartsInGroup > 1
+                            ? ` (Cart ${cart.cartIndexInGroup}/${cart.cartsInGroup})`
+                            : ''}
+                        </span>
                       </div>
                     </div>
                   );

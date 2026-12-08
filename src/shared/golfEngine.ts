@@ -4,6 +4,8 @@ import {
   EventEntry,
   Flight,
   GolfEvent,
+  PairingGroup,
+  PairingMember,
   PayoutConfig,
   Round,
   ScoreRecord,
@@ -1152,4 +1154,37 @@ export function calculateEventPayouts(
     flights: flightBreakdowns,
     playerCombinedPayouts: Array.from(combined.values()).sort((a, b) => b.totalAmount - a.totalAmount),
   };
+}
+
+export interface CartSignItem {
+  group: PairingGroup;
+  cartIndexInGroup: number;
+  cartsInGroup: number;
+  riders: PairingMember[];
+}
+
+/**
+ * Builds printable cart signs for a round:
+ * - Only players who are riding (!isWalking) are placed on a cart.
+ * - Maximum of 2 riders per cart (e.g., 3 riders -> 2 + 1; 4 riders -> 2 + 2).
+ */
+export function buildCartSigns(groups: PairingGroup[]): CartSignItem[] {
+  const signs: CartSignItem[] = [];
+  for (const g of groups) {
+    const riders = g.members.filter((m) => !m.isWalking);
+    if (riders.length === 0) continue;
+    const carts: PairingMember[][] = [];
+    for (let i = 0; i < riders.length; i += 2) {
+      carts.push(riders.slice(i, i + 2));
+    }
+    carts.forEach((pair, idx) => {
+      signs.push({
+        group: g,
+        cartIndexInGroup: idx + 1,
+        cartsInGroup: carts.length,
+        riders: pair,
+      });
+    });
+  }
+  return signs;
 }

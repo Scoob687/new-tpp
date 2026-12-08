@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allocateStrokeDots,
+  buildCartSigns,
   buildIndividualLeaderboard,
   calculateCourseHandicap,
   calculateEventPayouts,
@@ -394,5 +395,65 @@ describe('Multi-Venue Stroke Play, Skins & Payouts', () => {
     expect(payouts.flights[0].grossPurse).toBe(400);
     expect(payouts.flights[0].netPurse).toBe(600);
     expect(generatePlaceWeights(3)).toEqual([50, 30, 20]);
+  });
+
+  it('splits riding players into carts with a maximum of 2 riders per cart and excludes walkers', () => {
+    const makeMember = (id: number, isWalking: boolean) => ({
+      id,
+      groupId: 1,
+      eventEntryId: id,
+      teeId: null,
+      cartNumber: '',
+      isWalking,
+      seatPosition: id,
+    });
+    const baseGroup = {
+      id: 1,
+      roundId: 1,
+      eventVenueId: 10,
+      teeTime: '08:00',
+      startingHole: 1,
+      startingWave: '',
+      groupNumber: 1,
+      notes: '',
+    };
+
+    // 3 riders + 1 walker -> 2 carts (2 riders, 1 rider)
+    const signs3 = buildCartSigns([
+      {
+        ...baseGroup,
+        members: [
+          makeMember(1, false),
+          makeMember(2, true), // walker excluded
+          makeMember(3, false),
+          makeMember(4, false),
+        ],
+      },
+    ]);
+    expect(signs3).toHaveLength(2);
+    expect(signs3[0].riders.map((r) => r.eventEntryId)).toEqual([1, 3]);
+    expect(signs3[1].riders.map((r) => r.eventEntryId)).toEqual([4]);
+
+    // 4 riders -> 2 carts (2 + 2)
+    const signs4 = buildCartSigns([
+      {
+        ...baseGroup,
+        members: [
+          makeMember(1, false),
+          makeMember(2, false),
+          makeMember(3, false),
+          makeMember(4, false),
+        ],
+      },
+    ]);
+    expect(signs4).toHaveLength(2);
+    expect(signs4[0].riders).toHaveLength(2);
+    expect(signs4[1].riders).toHaveLength(2);
+
+    // All walkers -> 0 cart signs
+    const signs0 = buildCartSigns([
+      { ...baseGroup, members: [makeMember(1, true), makeMember(2, true)] },
+    ]);
+    expect(signs0).toHaveLength(0);
   });
 });
