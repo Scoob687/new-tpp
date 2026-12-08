@@ -10,8 +10,8 @@
     "build": "vite build && npm run build:electron",
     "build:electron": "esbuild src/electron/main.ts --bundle --platform=node --external:electron --outfile=dist-electron/main.js && esbuild src/electron/preload.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload.js && cp node_modules/sql.js/dist/sql-wasm.wasm dist-electron/sql-wasm.wasm",
     "test": "vitest run",
-    "package:mac": "npm run build && electron-builder --mac",
-    "package:win": "npm run build && electron-builder --win"
+    "package:mac": "npm run build && electron-builder --mac --publish never",
+    "package:win": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "cors": "^2.8.5",
