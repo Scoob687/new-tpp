@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { EventBundle, FORMAT_DEFINITIONS, Player } from '@shared/types';
+import React, { useEffect, useState } from 'react';
+import { EventBundle, EventEntry, FORMAT_DEFINITIONS, Player } from '@shared/types';
 import { api } from '../api';
-import { UserPlus, Trash2, Users } from 'lucide-react';
+import { UserPlus, Trash2, Users, Save, CheckCircle2 } from 'lucide-react';
 
 interface EventEntriesTabProps {
   bundle: EventBundle;
@@ -19,6 +19,17 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
   const [newTeamName, setNewTeamName] = useState('');
   const [teamPickIds, setTeamPickIds] = useState<number[]>([]);
 
+  // Local editable drafts so every toggle/field change is explicitly saved via "Save Changes"
+  const [draftEntries, setDraftEntries] = useState<EventEntry[]>(bundle.entries);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
+
+  useEffect(() => {
+    setDraftEntries(bundle.entries);
+    setDirty(false);
+  }, [bundle.entries]);
+
   const enteredPlayerIds = new Set(bundle.entries.map((e) => e.playerId));
   const availablePlayers = allPlayers.filter(
     (p) =>
@@ -30,8 +41,43 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
 
   const fmtDef = FORMAT_DEFINITIONS.find((f) => f.id === bundle.event.primaryFormat);
 
+  const patchDraft = (entryId: number, patch: Partial<EventEntry>) => {
+    setDraftEntries((prev) => prev.map((en) => (en.id === entryId ? { ...en, ...patch } : en)));
+    setDirty(true);
+    setSavedBanner(false);
+  };
+
+  const handleSaveChanges = async () => {
+    setSaving(true);
+    try {
+      await api.bulkUpdateEntries(
+        bundle.event.id,
+        draftEntries.map((en) => ({
+          id: en.id,
+          flightId: en.flightId,
+          teamId: en.teamId,
+          handicapIndexSnapshot: en.handicapIndexSnapshot,
+          manualCourseHandicap: en.manualCourseHandicap,
+          defaultTeeId: en.defaultTeeId,
+          paidEntry: en.paidEntry,
+          inGrossSkins: en.inGrossSkins,
+          inNetSkins: en.inNetSkins,
+        }))
+      );
+      await onRefresh();
+      setDirty(false);
+      setSavedBanner(true);
+      setTimeout(() => setSavedBanner(false), 2500);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleAddSelected = async () => {
     if (selectedToAdd.length === 0) return;
+    if (dirty) {
+      await handleSaveChanges();
+    }
     await api.addEntries(bundle.event.id, selectedToAdd);
     setSelectedToAdd([]);
     await onRefresh();
@@ -39,32 +85,76 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
 
   const handleCreateTeam = async () => {
     if (teamPickIds.length === 0) return;
+    if (dirty) {
+      await handleSaveChanges();
+    }
     const autoName =
       newTeamName.trim() ||
       teamPickIds
         .map((id) => {
-          const en = bundle.entries.find((e) => e.id === id);
+          const en = draftEntries.find((e) => e.id === id);
           return en?.player?.lastName ?? `#${id}`;
         })
         .join(' / ');
-    const firstEntry = bundle.entries.find((e) => e.id === teamPickIds[0]);
+    const firstEntry = draftEntries.find((e) => e.id === teamPickIds[0]);
     await api.createTeam(bundle.event.id, autoName, firstEntry?.flightId ?? null, teamPickIds);
     setNewTeamName('');
     setTeamPickIds([]);
     await onRefresh();
   };
 
+  const setAllSkins = (kind: 'gross' | 'net', val: boolean) => {
+    setDraftEntries((prev) =>
+      prev.map((en) =>
+        kind === 'gross' ? { ...en, inGrossSkins: val } : { ...en, inNetSkins: val }
+      )
+    );
+    setDirty(true);
+    setSavedBanner(false);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Top Save Changes Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            Tournament Field, Handicaps &amp; Skins Eligibility
+          </h2>
+          <p className="text-xs text-slate-500">
+            Assign flights, override handicaps, and toggle Gross/Net Skins, then click Save Changes.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {dirty && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+              Unsaved changes
+            </span>
+          )}
+          {savedBanner && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" /> Changes Saved!
+            </span>
+          )}
+          <button
+            onClick={handleSaveChanges}
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+
       {/* Add Players from Master Roster */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800">
-              Add Players to Tournament ({bundle.entries.length} Entered)
+              Add Players to Tournament ({draftEntries.length} Entered)
             </h3>
             <p className="text-xs text-slate-500">
-              Select golfers from your master roster. You can override handicaps per player below.
+              Select golfers from your master roster to add them to this event.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -128,13 +218,51 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                 <th className="px-4 py-3">Flight</th>
                 <th className="px-4 py-3">Index Snapshot</th>
                 <th className="px-4 py-3">Manual Course Hcp Override</th>
-                <th className="px-4 py-3 text-center">Gross Skins</th>
-                <th className="px-4 py-3 text-center">Net Skins</th>
+                <th className="px-4 py-3 text-center">
+                  <div>Gross Skins</div>
+                  <div className="mt-0.5 flex justify-center gap-1 text-[10px] font-normal normal-case">
+                    <button
+                      type="button"
+                      onClick={() => setAllSkins('gross', true)}
+                      className="text-emerald-700 hover:underline"
+                    >
+                      All
+                    </button>
+                    <span>/</span>
+                    <button
+                      type="button"
+                      onClick={() => setAllSkins('gross', false)}
+                      className="text-slate-500 hover:underline"
+                    >
+                      None
+                    </button>
+                  </div>
+                </th>
+                <th className="px-4 py-3 text-center">
+                  <div>Net Skins</div>
+                  <div className="mt-0.5 flex justify-center gap-1 text-[10px] font-normal normal-case">
+                    <button
+                      type="button"
+                      onClick={() => setAllSkins('net', true)}
+                      className="text-emerald-700 hover:underline"
+                    >
+                      All
+                    </button>
+                    <span>/</span>
+                    <button
+                      type="button"
+                      onClick={() => setAllSkins('net', false)}
+                      className="text-slate-500 hover:underline"
+                    >
+                      None
+                    </button>
+                  </div>
+                </th>
                 <th className="px-4 py-3 text-right">Remove</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {bundle.entries.map((en) => (
+              {draftEntries.map((en) => (
                 <tr key={en.id} className="hover:bg-slate-50">
                   <td className="px-4 py-2.5 font-semibold text-slate-900">
                     {en.player ? `${en.player.lastName}, ${en.player.firstName}` : `#${en.playerId}`}
@@ -142,12 +270,11 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                   <td className="px-4 py-2.5">
                     <select
                       value={en.flightId ?? ''}
-                      onChange={async (e) => {
-                        await api.updateEntry(en.id, {
+                      onChange={(e) =>
+                        patchDraft(en.id, {
                           flightId: e.target.value ? Number(e.target.value) : null,
-                        });
-                        await onRefresh();
-                      }}
+                        })
+                      }
                       className="rounded border border-slate-300 px-2 py-1 text-xs"
                     >
                       <option value="">Unassigned</option>
@@ -162,14 +289,13 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                     <input
                       type="number"
                       step="0.1"
-                      defaultValue={en.handicapIndexSnapshot ?? ''}
-                      onBlur={async (e) => {
-                        const val = e.target.value === '' ? null : Number(e.target.value);
-                        if (val !== en.handicapIndexSnapshot) {
-                          await api.updateEntry(en.id, { handicapIndexSnapshot: val });
-                          await onRefresh();
-                        }
-                      }}
+                      value={en.handicapIndexSnapshot ?? ''}
+                      onChange={(e) =>
+                        patchDraft(en.id, {
+                          handicapIndexSnapshot:
+                            e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
                       className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
                     />
                   </td>
@@ -177,14 +303,13 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                     <input
                       type="number"
                       placeholder="Auto WHS"
-                      defaultValue={en.manualCourseHandicap ?? ''}
-                      onBlur={async (e) => {
-                        const val = e.target.value === '' ? null : Number(e.target.value);
-                        if (val !== en.manualCourseHandicap) {
-                          await api.updateEntry(en.id, { manualCourseHandicap: val });
-                          await onRefresh();
-                        }
-                      }}
+                      value={en.manualCourseHandicap ?? ''}
+                      onChange={(e) =>
+                        patchDraft(en.id, {
+                          manualCourseHandicap:
+                            e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
                       className="w-24 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
                     />
                   </td>
@@ -192,10 +317,7 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                     <input
                       type="checkbox"
                       checked={en.inGrossSkins}
-                      onChange={async (e) => {
-                        await api.updateEntry(en.id, { inGrossSkins: e.target.checked });
-                        await onRefresh();
-                      }}
+                      onChange={(e) => patchDraft(en.id, { inGrossSkins: e.target.checked })}
                       className="h-4 w-4 rounded text-emerald-700"
                     />
                   </td>
@@ -203,10 +325,7 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                     <input
                       type="checkbox"
                       checked={en.inNetSkins}
-                      onChange={async (e) => {
-                        await api.updateEntry(en.id, { inNetSkins: e.target.checked });
-                        await onRefresh();
-                      }}
+                      onChange={(e) => patchDraft(en.id, { inNetSkins: e.target.checked })}
                       className="h-4 w-4 rounded text-emerald-700"
                     />
                   </td>
@@ -228,7 +347,7 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
         </div>
       </div>
 
-      {/* Team Builder (shown for all events, highlighted for team formats) */}
+      {/* Team Builder */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-800">
           <Users className="h-4 w-4 text-emerald-700" />
@@ -252,7 +371,7 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
         </div>
 
         <div className="mb-4 flex flex-wrap gap-1.5">
-          {bundle.entries
+          {draftEntries
             .filter((e) => !e.teamId)
             .map((e) => {
               const sel = teamPickIds.includes(e.id);
@@ -279,7 +398,7 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
         {bundle.teams.length > 0 && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {bundle.teams.map((t) => {
-              const members = bundle.entries.filter((e) => e.teamId === t.id);
+              const members = draftEntries.filter((e) => e.teamId === t.id);
               return (
                 <div key={t.id} className="rounded-lg border border-slate-200 p-3 text-xs">
                   <div className="flex items-center justify-between font-bold text-slate-900">

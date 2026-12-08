@@ -68,6 +68,90 @@ describe('TppDatabase Integration', () => {
     const app = createApiApp(db2);
     expect(typeof app).toBe('function');
 
+    // Verify v2 features: course pack import/merge, bulk entry skins toggle, and walking flag
+    const importRes = db2.importCourses([
+      {
+        name: 'Pebble Creek GC',
+        city: 'Austin',
+        state: 'TX',
+        holesCount: 18,
+        notes: 'Shared course pack',
+        tees: [
+          {
+            name: 'Blue',
+            color: '#1d4ed8',
+            gender: 'M',
+            courseRating: 72.1,
+            slopeRating: 130,
+            parTotal: 72,
+            pars: new Array(18).fill(4),
+            strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1),
+            yardages: new Array(18).fill(390),
+          },
+          {
+            name: 'White',
+            color: '#e2e8f0',
+            gender: 'Any',
+            courseRating: 70.0,
+            slopeRating: 122,
+            parTotal: 72,
+            pars: new Array(18).fill(4),
+            strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1),
+            yardages: new Array(18).fill(365),
+          },
+        ],
+      },
+    ]);
+    expect(importRes.coursesAdded).toBe(1);
+    expect(importRes.teesAdded).toBe(2);
+
+    // Re-importing same course updates rather than duplicating
+    const importRes2 = db2.importCourses([
+      {
+        name: 'Pebble Creek GC',
+        city: 'Austin',
+        state: 'TX',
+        holesCount: 18,
+        notes: 'Updated notes',
+        tees: [
+          {
+            name: 'Blue',
+            color: '#1d4ed8',
+            gender: 'M',
+            courseRating: 72.3,
+            slopeRating: 131,
+            parTotal: 72,
+            pars: new Array(18).fill(4),
+            strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1),
+            yardages: new Array(18).fill(395),
+          },
+        ],
+      },
+    ]);
+    expect(importRes2.coursesAdded).toBe(0);
+    expect(importRes2.coursesUpdated).toBe(1);
+    expect(importRes2.teesUpdated).toBe(1);
+
+    // Bulk entry skins update persists cleanly
+    db2.bulkUpdateEventEntries([{ id: e1.id, inGrossSkins: false, inNetSkins: true }]);
+    const afterBulk = db2.getEventBundle(eventId)!;
+    const updatedE1 = afterBulk.entries.find((en) => en.id === e1.id)!;
+    expect(updatedE1.inGrossSkins).toBe(false);
+    expect(updatedE1.inNetSkins).toBe(true);
+
+    // Walking flag persists cleanly in pairings
+    const g0 = afterBulk.groups[0];
+    db2.saveRoundPairings(r1.id, [
+      {
+        ...g0,
+        members: g0.members.map((m, idx) => ({ ...m, isWalking: idx === 0, cartNumber: '' })),
+      },
+    ]);
+    const afterPairings = db2.getEventBundle(eventId)!;
+    const savedG0 = afterPairings.groups.find((g) => g.roundId === r1.id)!;
+    expect(savedG0.members[0].isWalking).toBe(true);
+    expect(savedG0.members[1].isWalking).toBe(false);
+
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

@@ -19,6 +19,10 @@ export function createApiApp(db: TppDatabase) {
   app.post('/api/courses', (req, res) => {
     res.status(201).json(db.createCourse(req.body));
   });
+  app.post('/api/courses/import', (req, res) => {
+    const incoming = Array.isArray(req.body.courses) ? req.body.courses : Array.isArray(req.body) ? req.body : [];
+    res.json(db.importCourses(incoming));
+  });
   app.put('/api/courses/:id', (req, res) => {
     const updated = db.updateCourse(Number(req.params.id), req.body);
     if (!updated) return res.status(404).json({ error: 'Course not found' });
@@ -123,6 +127,10 @@ export function createApiApp(db: TppDatabase) {
   // Entries
   app.post('/api/events/:id/entries', (req, res) => {
     db.addPlayersToEvent(Number(req.params.id), req.body.playerIds || []);
+    res.json(db.getEventBundle(Number(req.params.id)));
+  });
+  app.put('/api/events/:id/entries', (req, res) => {
+    db.bulkUpdateEventEntries(req.body.entries || []);
     res.json(db.getEventBundle(Number(req.params.id)));
   });
   app.put('/api/entries/:entryId', (req, res) => {

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Course, Tee } from '@shared/types';
 import { api } from '../api';
-import { Plus, Trash2, MapPin, Flag, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, MapPin, Flag, CheckCircle2, AlertTriangle, Download, Upload } from 'lucide-react';
 
 interface CoursesPageProps {
   courses: Course[];
@@ -21,8 +21,65 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
   const [newHoles, setNewHoles] = useState<9 | 18>(18);
   const [editingTee, setEditingTee] = useState<Tee | null>(null);
   const [newTeeMode, setNewTeeMode] = useState(false);
+  const [transferMsg, setTransferMsg] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const selectedCourse = courses.find((c) => c.id === selectedId) ?? courses[0] ?? null;
+
+  const exportCoursePack = (list: Course[], filename: string) => {
+    const payload = {
+      format: 'new-tpp-courses-v1',
+      exportedAt: new Date().toISOString(),
+      courses: list.map((c) => ({
+        name: c.name,
+        city: c.city,
+        state: c.state,
+        holesCount: c.holesCount,
+        notes: c.notes,
+        tees: c.tees.map((t) => ({
+          name: t.name,
+          color: t.color,
+          gender: t.gender,
+          courseRating: t.courseRating,
+          slopeRating: t.slopeRating,
+          parTotal: t.parTotal,
+          pars: t.pars,
+          strokeIndex: t.strokeIndex,
+          yardages: t.yardages,
+        })),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportCoursePack = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const list = Array.isArray(parsed) ? parsed : parsed.courses;
+      if (!Array.isArray(list) || list.length === 0) {
+        setTransferMsg('No valid courses found in that file.');
+        return;
+      }
+      const res = await api.importCourses(list);
+      setTransferMsg(
+        `Imported ${res.coursesAdded} new course(s), updated ${res.coursesUpdated} course(s), added ${res.teesAdded} tee set(s), updated ${res.teesUpdated} tee set(s).`
+      );
+      await onRefresh();
+    } catch {
+      setTransferMsg('Could not read file. Please select a valid New TPP course export (.json).');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,16 +164,48 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Courses &amp; Venues</h1>
           <p className="text-sm text-slate-500">
-            Configure course pars, slope/course ratings, and hole stroke indexes (1–18) for each venue.
+            Configure course pars, slope/course ratings, and hole stroke indexes (1–18), or share course packs.
           </p>
         </div>
-        <button
-          onClick={() => setShowNewCourse(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
-        >
-          <Plus className="h-4 w-4" /> Add Course / Venue
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {courses.length > 0 && (
+            <button
+              onClick={() => exportCoursePack(courses, 'new-tpp-all-courses.json')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4" /> Export All Courses
+            </button>
+          )}
+          <button
+            onClick={() => importInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
+          >
+            <Upload className="h-4 w-4" /> Import Course Pack
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleImportCoursePack}
+          />
+          <button
+            onClick={() => setShowNewCourse(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" /> Add Course / Venue
+          </button>
+        </div>
       </div>
+
+      {transferMsg && (
+        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+          <span>{transferMsg}</span>
+          <button onClick={() => setTransferMsg(null)} className="text-xs font-semibold underline">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {showNewCourse && (
         <form
@@ -236,7 +325,16 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
                     {selectedCourse.holesCount} Holes
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => {
+                      const slug = selectedCourse.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+                      exportCoursePack([selectedCourse], `${slug}-course.json`);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Course
+                  </button>
                   <button
                     onClick={startNewTee}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"

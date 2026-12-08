@@ -209,6 +209,7 @@ export class TppDatabase {
         event_entry_id INTEGER NOT NULL REFERENCES event_entries(id) ON DELETE CASCADE,
         tee_id INTEGER,
         cart_number TEXT DEFAULT '',
+        is_walking INTEGER DEFAULT 0,
         seat_position INTEGER DEFAULT 1
       );
 
@@ -237,6 +238,12 @@ export class TppDatabase {
         result_text TEXT DEFAULT ''
       );
     `);
+
+    // Non-destructive v2 migration: ensure is_walking exists on older v1 databases
+    const pmCols = this.queryAll<{ name: string }>('PRAGMA table_info(pairing_members)');
+    if (!pmCols.some((c) => c.name === 'is_walking')) {
+      this.db.run('ALTER TABLE pairing_members ADD COLUMN is_walking INTEGER DEFAULT 0');
+    }
   }
 
   private queryAll<T = Record<string, unknown>>(sql: string, params: unknown[] = []): T[] {
@@ -382,6 +389,88 @@ export class TppDatabase {
   deleteTee(teeId: number): void {
     this.run('DELETE FROM tees WHERE id = ?', [teeId]);
     this.persist();
+  }
+
+  importCourses(
+    incoming: (Omit<Course, 'id' | 'tees'> & { tees?: Omit<Tee, 'id' | 'courseId'>[] })[]
+  ): { coursesAdded: number; coursesUpdated: number; teesAdded: number; teesUpdated: number } {
+    let coursesAdded = 0;
+    let coursesUpdated = 0;
+    let teesAdded = 0;
+    let teesUpdated = 0;
+
+    for (const c of incoming) {
+      if (!c.name || !c.name.trim()) continue;
+      const existingCourse = this.queryOne<{ id: number }>(
+        'SELECT id FROM courses WHERE lower(trim(name)) = lower(trim(?))',
+        [c.name]
+      );
+      let courseId: number;
+      if (existingCourse) {
+        courseId = Number(existingCourse.id);
+        this.run('UPDATE courses SET city = ?, state = ?, holes_count = ?, notes = ? WHERE id = ?', [
+          c.city || '',
+          c.state || '',
+          c.holesCount || 18,
+          c.notes || '',
+          courseId,
+        ]);
+        coursesUpdated++;
+      } else {
+        courseId = this.run(
+          'INSERT INTO courses (name, city, state, holes_count, notes) VALUES (?, ?, ?, ?, ?)',
+          [c.name.trim(), c.city || '', c.state || '', c.holesCount || 18, c.notes || '']
+        );
+        coursesAdded++;
+      }
+
+      for (const tee of c.tees || []) {
+        if (!tee.name || !tee.name.trim()) continue;
+        const parTotal = (tee.pars || []).reduce((a, b) => a + Number(b || 0), 0) || tee.parTotal || 72;
+        const existingTee = this.queryOne<{ id: number }>(
+          'SELECT id FROM tees WHERE course_id = ? AND lower(trim(name)) = lower(trim(?))',
+          [courseId, tee.name]
+        );
+        if (existingTee) {
+          this.run(
+            `UPDATE tees SET color=?, gender=?, course_rating=?, slope_rating=?, par_total=?, pars_json=?, stroke_index_json=?, yardages_json=? WHERE id=?`,
+            [
+              tee.color || '#1d4ed8',
+              tee.gender || 'M',
+              tee.courseRating ?? 72,
+              tee.slopeRating ?? 113,
+              parTotal,
+              JSON.stringify(tee.pars || []),
+              JSON.stringify(tee.strokeIndex || []),
+              JSON.stringify(tee.yardages || []),
+              existingTee.id,
+            ]
+          );
+          teesUpdated++;
+        } else {
+          this.run(
+            `INSERT INTO tees (course_id, name, color, gender, course_rating, slope_rating, par_total, pars_json, stroke_index_json, yardages_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              courseId,
+              tee.name.trim(),
+              tee.color || '#1d4ed8',
+              tee.gender || 'M',
+              tee.courseRating ?? 72,
+              tee.slopeRating ?? 113,
+              parTotal,
+              JSON.stringify(tee.pars || []),
+              JSON.stringify(tee.strokeIndex || []),
+              JSON.stringify(tee.yardages || []),
+            ]
+          );
+          teesAdded++;
+        }
+      }
+    }
+
+    this.persist();
+    return { coursesAdded, coursesUpdated, teesAdded, teesUpdated };
   }
 
   // ==================== PLAYERS ====================
@@ -772,6 +861,7 @@ export class TppDatabase {
             eventEntryId: Number(m.event_entry_id),
             teeId: m.tee_id ? Number(m.tee_id) : null,
             cartNumber: String(m.cart_number ?? ''),
+            isWalking: Boolean(Number(m.is_walking ?? 0)),
             seatPosition: Number(m.seat_position ?? 1),
           };
           const arr = membersByGroup.get(mapped.groupId) ?? [];
@@ -1064,6 +1154,33 @@ export class TppDatabase {
     this.persist();
   }
 
+  bulkUpdateEventEntries(entries: (Partial<EventEntry> & { id: number })[]): void {
+    for (const entry of entries) {
+      const ex = this.queryOne('SELECT * FROM event_entries WHERE id = ?', [entry.id]);
+      if (!ex) continue;
+      this.run(
+        `UPDATE event_entries SET flight_id=?, team_id=?, handicap_index_snapshot=?, manual_course_handicap=?,
+         default_tee_id=?, paid_entry=?, in_gross_skins=?, in_net_skins=? WHERE id=?`,
+        [
+          entry.flightId !== undefined ? entry.flightId : ex.flight_id,
+          entry.teamId !== undefined ? entry.teamId : ex.team_id,
+          entry.handicapIndexSnapshot !== undefined
+            ? entry.handicapIndexSnapshot
+            : ex.handicap_index_snapshot,
+          entry.manualCourseHandicap !== undefined
+            ? entry.manualCourseHandicap
+            : ex.manual_course_handicap,
+          entry.defaultTeeId !== undefined ? entry.defaultTeeId : ex.default_tee_id,
+          entry.paidEntry !== undefined ? (entry.paidEntry ? 1 : 0) : ex.paid_entry,
+          entry.inGrossSkins !== undefined ? (entry.inGrossSkins ? 1 : 0) : ex.in_gross_skins,
+          entry.inNetSkins !== undefined ? (entry.inNetSkins ? 1 : 0) : ex.in_net_skins,
+          entry.id,
+        ]
+      );
+    }
+    this.persist();
+  }
+
   removeEventEntry(entryId: number): void {
     this.run('DELETE FROM event_entries WHERE id = ?', [entryId]);
     this.persist();
@@ -1100,7 +1217,13 @@ export class TppDatabase {
       startingWave: string;
       groupNumber: number;
       notes: string;
-      members: { eventEntryId: number; teeId: number | null; cartNumber: string; seatPosition: number }[];
+      members: {
+        eventEntryId: number;
+        teeId: number | null;
+        cartNumber?: string;
+        isWalking?: boolean;
+        seatPosition: number;
+      }[];
     }[]
   ): void {
     this.run('DELETE FROM pairing_groups WHERE round_id = ?', [roundId]);
@@ -1112,9 +1235,16 @@ export class TppDatabase {
       );
       g.members.forEach((m, idx) => {
         this.run(
-          `INSERT INTO pairing_members (group_id, event_entry_id, tee_id, cart_number, seat_position)
-           VALUES (?, ?, ?, ?, ?)`,
-          [gId, m.eventEntryId, m.teeId, m.cartNumber || '', m.seatPosition ?? idx + 1]
+          `INSERT INTO pairing_members (group_id, event_entry_id, tee_id, cart_number, is_walking, seat_position)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            gId,
+            m.eventEntryId,
+            m.teeId,
+            m.cartNumber || '',
+            m.isWalking ? 1 : 0,
+            m.seatPosition ?? idx + 1,
+          ]
         );
       });
     }
@@ -1306,7 +1436,8 @@ export class TppDatabase {
           members: refreshed.entries.slice(0, 4).map((e, i) => ({
             eventEntryId: e.id,
             teeId: north.tees[0].id,
-            cartNumber: `10${Math.floor(i / 2) + 1}`,
+            cartNumber: '',
+            isWalking: false,
             seatPosition: i + 1,
           })),
         },
@@ -1320,7 +1451,8 @@ export class TppDatabase {
           members: refreshed.entries.slice(4, 8).map((e, i) => ({
             eventEntryId: e.id,
             teeId: north.tees[1].id,
-            cartNumber: `10${Math.floor(i / 2) + 3}`,
+            cartNumber: '',
+            isWalking: false,
             seatPosition: i + 1,
           })),
         },
@@ -1339,7 +1471,8 @@ export class TppDatabase {
           members: refreshed.entries.slice(0, 4).map((e, i) => ({
             eventEntryId: e.id,
             teeId: south.tees[0].id,
-            cartNumber: `20${Math.floor(i / 2) + 1}`,
+            cartNumber: '',
+            isWalking: false,
             seatPosition: i + 1,
           })),
         },
@@ -1353,7 +1486,8 @@ export class TppDatabase {
           members: refreshed.entries.slice(4, 8).map((e, i) => ({
             eventEntryId: e.id,
             teeId: south.tees[1].id,
-            cartNumber: `20${Math.floor(i / 2) + 3}`,
+            cartNumber: '',
+            isWalking: false,
             seatPosition: i + 1,
           })),
         },

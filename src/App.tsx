@@ -231,7 +231,11 @@ export function App() {
               />
             )}
             {eventTab === 'pairings' && (
-              <PairingsTab bundle={activeBundle} onRefresh={refreshActiveBundle} />
+              <PairingsTab
+                bundle={activeBundle}
+                allPlayers={players}
+                onRefresh={refreshActiveBundle}
+              />
             )}
             {eventTab === 'scores' && (
               <ScoreEntryTab bundle={activeBundle} onRefresh={refreshActiveBundle} />

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EventBundle, FORMAT_DEFINITIONS, ScoreRecord } from '@shared/types';
 import {
   allocateStrokeDots,
@@ -17,15 +17,20 @@ interface ScoreEntryTabProps {
 export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh }) => {
   const [selectedRoundId, setSelectedRoundId] = useState<number>(bundle.rounds[0]?.id ?? 0);
   const [draftScores, setDraftScores] = useState<Record<number, Omit<ScoreRecord, 'id'>>>({});
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [filterVenueId, setFilterVenueId] = useState<number | 'all'>('all');
+
+  // Refs for rapid single-digit auto-advance keyboard navigation
+  const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  // Tracks if user just typed '1' in a cell (to allow typing '10'..'19' cleanly)
+  const pendingTenRef = useRef<string | null>(null);
 
   const selectedRound = bundle.rounds.find((r) => r.id === selectedRoundId) ?? bundle.rounds[0];
   const venueMap = new Map(bundle.venues.map((v) => [v.id, v]));
   const roundGroups = bundle.groups.filter((g) => g.roundId === selectedRound?.id);
 
-  // Build ordered list of entries for this round (by pairing group if present, else alphabetical)
   const orderedEntryContexts = React.useMemo(() => {
     if (!selectedRound) return [];
     const entryMap = new Map(bundle.entries.map((e) => [e.id, e]));
@@ -99,14 +104,15 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
       };
     }
     setDraftScores(initial);
+    setDirty(false);
   }, [selectedRound?.id, bundle.scores, bundle.entries, filterVenueId]);
 
-  const updateHole = (entryId: number, holeIdx: number, raw: string) => {
+  const setHoleValue = (entryId: number, holeIdx: number, val: number | null) => {
     setDraftScores((prev) => {
       const cur = prev[entryId];
       if (!cur) return prev;
       const nextHoles = [...cur.holes];
-      nextHoles[holeIdx] = raw === '' ? null : Math.max(1, Math.min(20, Number(raw)));
+      nextHoles[holeIdx] = val === null ? null : Math.max(1, Math.min(20, val));
       const gross = sumHoles(nextHoles, 0, nextHoles.length);
       const net = gross !== null ? gross - cur.playingHandicap : null;
       return {
@@ -114,6 +120,107 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
         [entryId]: { ...cur, holes: nextHoles, grossTotal: gross, netTotal: net },
       };
     });
+    setDirty(true);
+    setSavedOk(false);
+  };
+
+  const focusCell = (rowIdx: number, holeIdx: number) => {
+    const ctx = orderedEntryContexts[rowIdx];
+    if (!ctx) return;
+    const key = `${ctx.entryId}-${holeIdx}`;
+    const el = inputRefs.current.get(key);
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  };
+
+  const advanceToNextHole = (rowIdx: number, holeIdx: number, holesCount: number) => {
+    pendingTenRef.current = null;
+    if (holeIdx + 1 < holesCount) {
+      focusCell(rowIdx, holeIdx + 1);
+    } else if (rowIdx + 1 < orderedEntryContexts.length) {
+      focusCell(rowIdx + 1, 0);
+    }
+  };
+
+  const handleHoleKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    rowIdx: number,
+    entryId: number,
+    holeIdx: number,
+    holesCount: number,
+    currentVal: number | null
+  ) => {
+    const cellKey = `${entryId}-${holeIdx}`;
+
+    // Rapid digit entry: 2-9 immediately set & jump to next hole; 1 allows 10..19
+    if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const digit = Number(e.key);
+
+      if (pendingTenRef.current === cellKey && currentVal === 1) {
+        const twoDigit = 10 + digit;
+        setHoleValue(entryId, holeIdx, twoDigit);
+        advanceToNextHole(rowIdx, holeIdx, holesCount);
+        return;
+      }
+
+      if (digit >= 2 && digit <= 9) {
+        setHoleValue(entryId, holeIdx, digit);
+        advanceToNextHole(rowIdx, holeIdx, holesCount);
+        return;
+      }
+
+      if (digit === 1) {
+        setHoleValue(entryId, holeIdx, 1);
+        pendingTenRef.current = cellKey;
+        return;
+      }
+
+      // digit === 0 when not following 1 -> ignore
+      return;
+    }
+
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      pendingTenRef.current = null;
+      if (currentVal !== null) {
+        setHoleValue(entryId, holeIdx, null);
+      } else if (e.key === 'Backspace') {
+        if (holeIdx > 0) {
+          focusCell(rowIdx, holeIdx - 1);
+        } else if (rowIdx > 0) {
+          focusCell(rowIdx - 1, holesCount - 1);
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowRight' || e.key === 'Enter') {
+      e.preventDefault();
+      advanceToNextHole(rowIdx, holeIdx, holesCount);
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      pendingTenRef.current = null;
+      if (holeIdx > 0) focusCell(rowIdx, holeIdx - 1);
+      else if (rowIdx > 0) focusCell(rowIdx - 1, holesCount - 1);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      pendingTenRef.current = null;
+      if (rowIdx + 1 < orderedEntryContexts.length) focusCell(rowIdx + 1, holeIdx);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      pendingTenRef.current = null;
+      if (rowIdx > 0) focusCell(rowIdx - 1, holeIdx);
+      return;
+    }
   };
 
   const handleSaveAll = async () => {
@@ -122,14 +229,57 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
     try {
       await api.saveScores(selectedRound.id, Object.values(draftScores));
       await onRefresh();
+      setDirty(false);
       setSavedOk(true);
-      setTimeout(() => setSavedOk(false), 2000);
+      setTimeout(() => setSavedOk(false), 2500);
     } finally {
       setSaving(false);
     }
   };
 
   const fmtDef = FORMAT_DEFINITIONS.find((f) => f.id === bundle.event.primaryFormat);
+
+  const renderHoleInput = (
+    rowIdx: number,
+    entryId: number,
+    holeIdx: number,
+    holesCount: number,
+    val: number | null,
+    par: number
+  ) => {
+    const diff = val !== null ? val - par : 0;
+    const key = `${entryId}-${holeIdx}`;
+    return (
+      <td key={holeIdx} className="border border-slate-200 p-0.5">
+        <input
+          ref={(el) => {
+            if (el) inputRefs.current.set(key, el);
+            else inputRefs.current.delete(key);
+          }}
+          type="text"
+          inputMode="numeric"
+          value={val ?? ''}
+          onChange={() => {
+            // Handled in onKeyDown for instant auto-advance
+          }}
+          onFocus={(e) => {
+            pendingTenRef.current = null;
+            e.target.select();
+          }}
+          onKeyDown={(e) =>
+            handleHoleKeyDown(e, rowIdx, entryId, holeIdx, holesCount, val)
+          }
+          className={`w-9 rounded py-1 text-center font-mono text-xs font-bold focus:bg-emerald-100 focus:ring-2 focus:ring-emerald-600 focus:outline-none ${
+            val !== null && diff <= -1
+              ? 'bg-amber-50 text-rose-700'
+              : val !== null && diff >= 2
+              ? 'text-slate-500'
+              : 'text-slate-900'
+          }`}
+        />
+      </td>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -171,14 +321,23 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
             </div>
           )}
           <div className="pt-4 text-xs text-slate-500">
-            Format: <strong>{fmtDef?.label}</strong> • Use <kbd className="rounded bg-slate-100 px-1.5 py-0.5">Tab</kbd> to advance holes quickly
+            <strong>Rapid Entry:</strong> Type <kbd className="rounded bg-slate-100 px-1">2–9</kbd> to
+            auto-jump to the next hole (e.g. <kbd className="rounded bg-slate-100 px-1">445</kbd>). Type{' '}
+            <kbd className="rounded bg-slate-100 px-1">1</kbd> then second digit for 10+ (or{' '}
+            <kbd className="rounded bg-slate-100 px-1">Tab</kbd> for a 1). Format:{' '}
+            <strong>{fmtDef?.label}</strong>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
+          {dirty && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+              Unsaved changes
+            </span>
+          )}
           {savedOk && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-              <CheckCircle2 className="h-4 w-4" /> Scores Saved
+              <CheckCircle2 className="h-4 w-4" /> Scores Saved!
             </span>
           )}
           <button
@@ -186,14 +345,14 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
             disabled={saving}
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save All Scores'}
+            <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </div>
 
       {/* Scorecards Grid */}
       <div className="space-y-3">
-        {orderedEntryContexts.map((ctx) => {
+        {orderedEntryContexts.map((ctx, rowIdx) => {
           const entry = bundle.entries.find((e) => e.id === ctx.entryId);
           const draft = draftScores[ctx.entryId];
           if (!entry || !draft) return null;
@@ -246,6 +405,7 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                           netTotal: gross !== null ? gross - draft.playingHandicap : null,
                         },
                       }));
+                      setDirty(true);
                     }}
                     className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
                   >
@@ -253,15 +413,16 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                   </button>
                   <select
                     value={draft.status}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setDraftScores((prev) => ({
                         ...prev,
                         [entry.id]: {
                           ...prev[entry.id],
                           status: e.target.value as ScoreRecord['status'],
                         },
-                      }))
-                    }
+                      }));
+                      setDirty(true);
+                    }}
                     className="rounded border border-slate-300 px-2 py-0.5 text-xs"
                   >
                     <option value="ok">OK</option>
@@ -314,7 +475,11 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                         <td key={i} className="border border-slate-200 px-1 py-0.5">
                           <div>{pars[i]}</div>
                           <div className="h-3 text-[10px] leading-none text-emerald-700">
-                            {dots[i] > 0 ? '•'.repeat(dots[i]) : dots[i] < 0 ? `+${Math.abs(dots[i])}` : ''}
+                            {dots[i] > 0
+                              ? '•'.repeat(dots[i])
+                              : dots[i] < 0
+                              ? `+${Math.abs(dots[i])}`
+                              : ''}
                           </div>
                         </td>
                       ))}
@@ -352,55 +517,24 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                       <td className="border border-slate-200 px-2 py-1 text-left font-bold text-slate-800">
                         Score
                       </td>
-                      {Array.from({ length: Math.min(9, holesCount) }, (_, i) => {
-                        const val = draft.holes[i];
-                        const diff = val !== null ? val - (pars[i] ?? 4) : 0;
-                        return (
-                          <td key={i} className="border border-slate-200 p-0.5">
-                            <input
-                              type="number"
-                              min={1}
-                              max={20}
-                              value={val ?? ''}
-                              onChange={(e) => updateHole(entry.id, i, e.target.value)}
-                              className={`w-9 rounded py-1 text-center font-mono text-xs font-bold focus:bg-emerald-50 focus:outline-none ${
-                                val !== null && diff <= -1
-                                  ? 'bg-amber-50 text-rose-700'
-                                  : val !== null && diff >= 2
-                                  ? 'text-slate-500'
-                                  : 'text-slate-900'
-                              }`}
-                            />
-                          </td>
-                        );
-                      })}
+                      {Array.from({ length: Math.min(9, holesCount) }, (_, i) =>
+                        renderHoleInput(rowIdx, entry.id, i, holesCount, draft.holes[i], pars[i] ?? 4)
+                      )}
                       <td className="border border-slate-200 bg-slate-100 px-2 py-1 font-mono font-bold">
                         {frontSum ?? '—'}
                       </td>
                       {holesCount === 18 && (
                         <>
-                          {Array.from({ length: 9 }, (_, i) => {
-                            const val = draft.holes[i + 9];
-                            const diff = val !== null ? val - (pars[i + 9] ?? 4) : 0;
-                            return (
-                              <td key={i + 9} className="border border-slate-200 p-0.5">
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={20}
-                                  value={val ?? ''}
-                                  onChange={(e) => updateHole(entry.id, i + 9, e.target.value)}
-                                  className={`w-9 rounded py-1 text-center font-mono text-xs font-bold focus:bg-emerald-50 focus:outline-none ${
-                                    val !== null && diff <= -1
-                                      ? 'bg-amber-50 text-rose-700'
-                                      : val !== null && diff >= 2
-                                      ? 'text-slate-500'
-                                      : 'text-slate-900'
-                                  }`}
-                                />
-                              </td>
-                            );
-                          })}
+                          {Array.from({ length: 9 }, (_, i) =>
+                            renderHoleInput(
+                              rowIdx,
+                              entry.id,
+                              i + 9,
+                              holesCount,
+                              draft.holes[i + 9],
+                              pars[i + 9] ?? 4
+                            )
+                          )}
                           <td className="border border-slate-200 bg-slate-100 px-2 py-1 font-mono font-bold">
                             {backSum ?? '—'}
                           </td>

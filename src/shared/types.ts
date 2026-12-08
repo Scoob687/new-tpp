@@ -277,6 +277,7 @@ export interface PairingMember {
   eventEntryId: number;
   teeId: number | null;
   cartNumber: string;
+  isWalking: boolean;
   seatPosition: number;
 }
 

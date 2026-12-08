@@ -45,7 +45,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
   const alphaRows = useMemo(() => {
     const groupByEntry = new Map<
       number,
-      { venueLabel: string; teeTime: string; hole: number; wave: string; teeId: number | null; cart: string }
+      {
+        venueLabel: string;
+        teeTime: string;
+        hole: number;
+        wave: string;
+        teeId: number | null;
+        isWalking: boolean;
+      }
     >();
     for (const g of roundGroups) {
       const v = g.eventVenueId ? venueMap.get(g.eventVenueId) : bundle.venues[0];
@@ -56,7 +63,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
           hole: g.startingHole,
           wave: g.startingWave,
           teeId: m.teeId,
-          cart: m.cartNumber,
+          isWalking: Boolean(m.isWalking),
         });
       }
     }
@@ -91,7 +98,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
           index: en.handicapIndexSnapshot,
           ch,
           ph,
-          cart: grp?.cart ?? '—',
+          mode: grp ? (grp.isWalking ? 'Walk' : 'Ride') : '—',
         };
       });
   }, [bundle, roundGroups, selectedRound]);
@@ -460,14 +467,21 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       </div>
 
                       <div className="my-4 space-y-2">
-                        {g.members.map((m) => {
-                          const en = entryMap.get(m.eventEntryId);
-                          return (
-                            <div key={m.id} className="text-3xl font-extrabold text-slate-900">
-                              {en?.player ? `${en.player.firstName} ${en.player.lastName}` : ''}
-                            </div>
-                          );
-                        })}
+                        {g.members
+                          .filter((m) => !m.isWalking)
+                          .map((m) => {
+                            const en = entryMap.get(m.eventEntryId);
+                            return (
+                              <div key={m.id} className="text-3xl font-extrabold text-slate-900">
+                                {en?.player ? `${en.player.firstName} ${en.player.lastName}` : ''}
+                              </div>
+                            );
+                          })}
+                        {g.members.every((m) => m.isWalking) && (
+                          <div className="text-lg font-semibold text-slate-400">
+                            All Players Walking
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between border-t-2 border-slate-200 pt-3 text-base font-bold text-slate-800">
@@ -537,7 +551,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                                   {en.player?.lastName}, {en.player?.firstName}
                                 </span>{' '}
                                 <span className="text-[11px] text-slate-600">
-                                  ({[fl, tee?.name, `CH ${ch}`].filter(Boolean).join(' • ')})
+                                  ({[fl, tee?.name, `CH ${ch}`, m.isWalking ? 'Walk' : 'Ride'].filter(Boolean).join(' • ')})
                                 </span>
                               </div>
                             );
@@ -573,6 +587,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   <th className="border border-slate-700 px-2.5 py-2">Time</th>
                   <th className="border border-slate-700 px-2.5 py-2">Hole</th>
                   <th className="border border-slate-700 px-2.5 py-2">Tee</th>
+                  <th className="border border-slate-700 px-2.5 py-2">Mode</th>
                   <th className="border border-slate-700 px-2.5 py-2 text-right">Idx</th>
                   <th className="border border-slate-700 px-2.5 py-2 text-right">CH / PH</th>
                 </tr>
@@ -588,6 +603,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                     <td className="border border-slate-300 px-2.5 py-1.5 font-mono">{row.teeTime}</td>
                     <td className="border border-slate-300 px-2.5 py-1.5 font-mono">{row.hole}</td>
                     <td className="border border-slate-300 px-2.5 py-1.5">{row.teeName}</td>
+                    <td className="border border-slate-300 px-2.5 py-1.5">{row.mode}</td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
                       {row.index !== null ? row.index.toFixed(1) : '—'}
                     </td>

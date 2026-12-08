@@ -38,6 +38,11 @@ export const api = {
   listCourses: () => req<Course[]>('/api/courses'),
   createCourse: (body: Omit<Course, 'id' | 'tees'> & { tees?: Omit<Tee, 'id' | 'courseId'>[] }) =>
     req<Course>('/api/courses', { method: 'POST', body: JSON.stringify(body) }),
+  importCourses: (courses: (Omit<Course, 'id' | 'tees'> & { tees?: Omit<Tee, 'id' | 'courseId'>[] })[]) =>
+    req<{ coursesAdded: number; coursesUpdated: number; teesAdded: number; teesUpdated: number }>(
+      '/api/courses/import',
+      { method: 'POST', body: JSON.stringify({ courses }) }
+    ),
   updateCourse: (id: number, body: Partial<Course>) =>
     req<Course>(`/api/courses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteCourse: (id: number) => req(`/api/courses/${id}`, { method: 'DELETE' }),
@@ -95,6 +100,11 @@ export const api = {
     req<EventBundle>(`/api/events/${eventId}/entries`, {
       method: 'POST',
       body: JSON.stringify({ playerIds }),
+    }),
+  bulkUpdateEntries: (eventId: number, entries: (Partial<EventEntry> & { id: number })[]) =>
+    req<EventBundle>(`/api/events/${eventId}/entries`, {
+      method: 'PUT',
+      body: JSON.stringify({ entries }),
     }),
   updateEntry: (entryId: number, body: Partial<EventEntry>) =>
     req(`/api/entries/${entryId}`, { method: 'PUT', body: JSON.stringify(body) }),
