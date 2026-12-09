@@ -63,27 +63,39 @@ async function createWindow() {
   }
 }
 
-ipcMain.handle('export-pdf', async (_event, defaultFilename: string) => {
-  if (!mainWindow) return { ok: false, canceled: true };
-  const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
-    title: 'Save Report as PDF',
-    defaultPath: defaultFilename || 'new-tpp-report.pdf',
-    filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
-  });
-  if (canceled || !filePath) return { ok: false, canceled: true };
+ipcMain.handle(
+  'export-pdf',
+  async (
+    _event,
+    defaultFilename: string,
+    opts?: { landscape?: boolean; zeroMargins?: boolean }
+  ) => {
+    if (!mainWindow) return { ok: false, canceled: true };
+    const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Report as PDF',
+      defaultPath: defaultFilename || 'new-tpp-report.pdf',
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    });
+    if (canceled || !filePath) return { ok: false, canceled: true };
 
-  const pdfBuffer = await mainWindow.webContents.printToPDF({
-    printBackground: true,
-    pageSize: 'Letter',
-    margins: { top: 0.35, bottom: 0.35, left: 0.35, right: 0.35 },
-  });
-  fs.writeFileSync(filePath, pdfBuffer);
-  return { ok: true, filePath };
-});
+    const marginVal = opts?.zeroMargins ? 0 : 0.35;
+    const pdfBuffer = await mainWindow.webContents.printToPDF({
+      printBackground: true,
+      landscape: Boolean(opts?.landscape),
+      pageSize: 'Letter',
+      margins: { top: marginVal, bottom: marginVal, left: marginVal, right: marginVal },
+    });
+    fs.writeFileSync(filePath, pdfBuffer);
+    return { ok: true, filePath };
+  }
+);
 
-ipcMain.handle('print-page', async () => {
+ipcMain.handle('print-page', async (_event, opts?: { landscape?: boolean }) => {
   if (!mainWindow) return;
-  mainWindow.webContents.print({ printBackground: true });
+  mainWindow.webContents.print({
+    printBackground: true,
+    landscape: Boolean(opts?.landscape),
+  });
 });
 
 app.whenReady().then(createWindow);

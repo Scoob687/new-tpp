@@ -205,7 +205,7 @@ export interface GolfEvent {
   skinsGrossEnabled: boolean;
   skinsNetEnabled: boolean;
   skinsCarryover: boolean;
-  skinsScope: 'flight' | 'field';
+  skinsScope: 'flight' | 'division' | 'field';
   skinsGrossPot: number;
   skinsNetPot: number;
   skinsNetMaxHandicap: number | null;

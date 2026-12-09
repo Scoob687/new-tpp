@@ -11,6 +11,10 @@
     size: letter portrait;
     margin: 0.35in;
   }
+  @page form405 {
+    size: 11in 8.5in;
+    margin: 0;
+  }
   body {
     background: #ffffff !important;
   }
@@ -30,7 +34,21 @@
     break-after: page;
     page-break-after: always;
   }
-  .report-page:last-child {
+  .report-page-405 {
+    page: form405;
+    width: 11in !important;
+    height: 8.5in !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    break-after: page;
+    page-break-after: always;
+    overflow: hidden !important;
+  }
+  .report-page:last-child,
+  .report-page-405:last-child {
     break-after: auto;
     page-break-after: auto;
   }

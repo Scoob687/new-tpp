@@ -247,10 +247,16 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
               <label className="block text-xs font-medium text-slate-600">Skins Scope</label>
               <select
                 value={ev.skinsScope}
-                onChange={(e) => setEv({ ...ev, skinsScope: e.target.value as 'flight' | 'field' })}
+                onChange={(e) =>
+                  setEv({
+                    ...ev,
+                    skinsScope: e.target.value as 'flight' | 'division' | 'field',
+                  })
+                }
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               >
                 <option value="field">Entire Field</option>
+                <option value="division">Separate by Division (e.g. Regular / Senior)</option>
                 <option value="flight">Separate by Flight</option>
               </select>
             </div>
@@ -507,8 +513,25 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="mt-2 text-xs text-slate-500">
-                  Index Range: {f.minIndex ?? 'Any'} to {f.maxIndex ?? 'Any'}
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-1.5">
+                    <span>Division:</span>
+                    <input
+                      type="text"
+                      defaultValue={f.division || 'Regular'}
+                      placeholder="Regular / Senior"
+                      onBlur={async (e) => {
+                        if (e.target.value !== f.division) {
+                          await api.upsertFlight(ev.id, { ...f, division: e.target.value.trim() || 'Regular' });
+                          await onRefresh();
+                        }
+                      }}
+                      className="w-28 rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-800"
+                    />
+                  </div>
+                  <span>
+                    Idx: {f.minIndex ?? 'Any'}–{f.maxIndex ?? 'Any'}
+                  </span>
                 </div>
               </div>
             );

@@ -5,8 +5,11 @@ declare global {
     __NEW_TPP_API_BASE__?: string;
     newTppDesktop?: {
       isElectron: boolean;
-      exportPdf: (defaultFilename: string) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string }>;
-      printPage: () => Promise<void>;
+      exportPdf: (
+        defaultFilename: string,
+        opts?: { landscape?: boolean; zeroMargins?: boolean }
+      ) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string }>;
+      printPage: (opts?: { landscape?: boolean }) => Promise<void>;
     };
   }
 }

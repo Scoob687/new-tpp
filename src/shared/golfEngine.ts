@@ -683,14 +683,28 @@ export interface SkinWinnerHole {
   payoutAmount: number;
 }
 
+export interface SkinHoleRow {
+  roundId: number;
+  roundNumber: number;
+  holeNumber: number;
+  par: number;
+  lowestScore: number | null;
+  winnerEntryId: number | null;
+  winnerName: string; // "Last, First" or "Tie" or "—"
+  isTie: boolean;
+  skinsCount: number;
+}
+
 export interface SkinsScopeResult {
   scopeLabel: string;
   flightId: number | null;
+  divisionName?: string;
   kind: 'gross' | 'net';
   pot: number;
   totalSkinsWon: number;
   valuePerSkin: number;
   unwonCarryoverSkins: number;
+  holeRows: SkinHoleRow[];
   holeWinners: SkinWinnerHole[];
   playerTotals: {
     entryId: number;
@@ -701,31 +715,62 @@ export interface SkinsScopeResult {
   }[];
 }
 
-export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): SkinsScopeResult[] {
+export function calculateSkins(
+  bundle: EventBundle,
+  kind: 'gross' | 'net',
+  roundIdFilter?: number
+): SkinsScopeResult[] {
   const { event, entries, flights, rounds, venues, scores, groups } = bundle;
   const potTotal = kind === 'gross' ? event.skinsGrossPot : event.skinsNetPot;
   const eligibleEntries = entries.filter((e) => (kind === 'gross' ? e.inGrossSkins : e.inNetSkins));
 
-  const scopes: { flightId: number | null; label: string; scopeEntries: EventEntry[] }[] =
-    event.skinsScope === 'flight' && flights.length > 0
-      ? flights.map((f) => ({
-          flightId: f.id,
-          label: f.name,
-          scopeEntries: eligibleEntries.filter((e) => e.flightId === f.id),
-        }))
-      : [{ flightId: null, label: 'Entire Field', scopeEntries: eligibleEntries }];
+  let scopes: { flightId: number | null; divisionName?: string; label: string; scopeEntries: EventEntry[] }[];
+
+  if (event.skinsScope === 'flight' && flights.length > 0) {
+    scopes = flights.map((f) => ({
+      flightId: f.id,
+      divisionName: f.division,
+      label: f.name,
+      scopeEntries: eligibleEntries.filter((e) => e.flightId === f.id),
+    }));
+  } else if (event.skinsScope === 'division' && flights.length > 0) {
+    const divOrder: string[] = [];
+    const divFlightIds = new Map<string, Set<number>>();
+    for (const f of flights) {
+      const divName = (f.division || 'Regular').trim();
+      if (!divFlightIds.has(divName)) {
+        divOrder.push(divName);
+        divFlightIds.set(divName, new Set());
+      }
+      divFlightIds.get(divName)!.add(f.id);
+    }
+    scopes = divOrder.map((divName) => {
+      const fIds = divFlightIds.get(divName)!;
+      return {
+        flightId: null,
+        divisionName: divName,
+        label: `${divName} Division`,
+        scopeEntries: eligibleEntries.filter((e) => e.flightId !== null && fIds.has(e.flightId)),
+      };
+    });
+  } else {
+    scopes = [{ flightId: null, label: 'Entire Field', scopeEntries: eligibleEntries }];
+  }
 
   const totalEligibleAll = eligibleEntries.length || 1;
   const venueMap = new Map(venues.map((v) => [v.id, v]));
-  const sortedRounds = [...rounds].sort((a, b) => a.roundNumber - b.roundNumber);
+  const sortedRounds = [...rounds]
+    .filter((r) => (roundIdFilter ? r.id === roundIdFilter : true))
+    .sort((a, b) => a.roundNumber - b.roundNumber);
 
   return scopes.map((scope) => {
     const scopePot =
-      event.skinsScope === 'flight' && flights.length > 0
-        ? Math.round((potTotal * (scope.scopeEntries.length / totalEligibleAll)) * 100) / 100
+      scopes.length > 1
+        ? Math.round(potTotal * (scope.scopeEntries.length / totalEligibleAll) * 100) / 100
         : potTotal;
 
     const holeWinners: SkinWinnerHole[] = [];
+    const holeRows: SkinHoleRow[] = [];
     let carryover = 0;
 
     for (const round of sortedRounds) {
@@ -785,7 +830,20 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
           candidates.push({ entry: re.entry, val, par: re.pars[h] ?? 4 });
         }
 
-        if (candidates.length === 0) continue;
+        if (candidates.length === 0) {
+          holeRows.push({
+            roundId: round.id,
+            roundNumber: round.roundNumber,
+            holeNumber: h + 1,
+            par: roundEntries[0]?.pars[h] ?? 4,
+            lowestScore: null,
+            winnerEntryId: null,
+            winnerName: '—',
+            isTie: false,
+            skinsCount: 0,
+          });
+          continue;
+        }
         const minVal = Math.min(...candidates.map((c) => c.val));
         const lowest = candidates.filter((c) => c.val === minVal);
 
@@ -794,7 +852,7 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
           const skinsWon = 1 + (event.skinsCarryover ? carryover : 0);
           carryover = 0;
           const playerName = winner.entry.player
-            ? `${winner.entry.player.firstName} ${winner.entry.player.lastName}`
+            ? `${winner.entry.player.lastName}, ${winner.entry.player.firstName}`
             : `#${winner.entry.playerId}`;
           holeWinners.push({
             roundId: round.id,
@@ -807,8 +865,30 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
             playerName,
             payoutAmount: 0,
           });
-        } else if (event.skinsCarryover) {
-          carryover += 1;
+          holeRows.push({
+            roundId: round.id,
+            roundNumber: round.roundNumber,
+            holeNumber: h + 1,
+            par: winner.par,
+            lowestScore: winner.val,
+            winnerEntryId: winner.entry.id,
+            winnerName: playerName,
+            isTie: false,
+            skinsCount: skinsWon,
+          });
+        } else {
+          if (event.skinsCarryover) carryover += 1;
+          holeRows.push({
+            roundId: round.id,
+            roundNumber: round.roundNumber,
+            holeNumber: h + 1,
+            par: lowest[0].par,
+            lowestScore: minVal,
+            winnerEntryId: null,
+            winnerName: 'Tie',
+            isTie: true,
+            skinsCount: 0,
+          });
         }
       }
     }
@@ -839,11 +919,13 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
     return {
       scopeLabel: scope.label,
       flightId: scope.flightId,
+      divisionName: scope.divisionName,
       kind,
       pot: scopePot,
       totalSkinsWon,
       valuePerSkin,
       unwonCarryoverSkins: event.skinsCarryover ? carryover : 0,
+      holeRows,
       holeWinners,
       playerTotals: Array.from(playerAgg.values()).sort((a, b) => b.skinsCount - a.skinsCount),
     };

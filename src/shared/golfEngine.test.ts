@@ -549,4 +549,35 @@ describe('Multi-Venue Stroke Play, Skins & Payouts', () => {
     const netSkins = calculateSkins(cappedBundle, 'net');
     expect(netSkins[0].totalSkinsWon).toBe(0); // Capped at 18 -> 5 - 1 = 4 ties 4 - 0 = 4 on every hole!
   });
+
+  it('groups skins by Division and emits full 18-hole rows with Tie and Winner names', () => {
+    const divBundle: EventBundle = {
+      ...sampleBundle,
+      event: {
+        ...sampleBundle.event,
+        skinsScope: 'division',
+        skinsGrossPot: 200,
+      },
+      flights: [
+        { ...sampleBundle.flights[0], id: 1, name: 'Championship', division: 'Regular' },
+        { ...sampleBundle.flights[0], id: 2, name: 'First Flight', division: 'Regular' },
+        { ...sampleBundle.flights[0], id: 3, name: 'Senior Championship', division: 'Senior' },
+      ],
+      entries: [
+        { ...sampleBundle.entries[0], flightId: 1 }, // Regular
+        { ...sampleBundle.entries[1], flightId: 2 }, // Regular
+        { ...sampleBundle.entries[2], flightId: 3 }, // Senior
+        { ...sampleBundle.entries[3], flightId: 3 }, // Senior
+      ],
+    };
+
+    const skins = calculateSkins(divBundle, 'gross', 1);
+    expect(skins).toHaveLength(2);
+    expect(skins[0].scopeLabel).toBe('Regular Division');
+    expect(skins[1].scopeLabel).toBe('Senior Division');
+    expect(skins[0].holeRows).toHaveLength(18);
+    expect(skins[0].holeRows[0].winnerName).toBe('Morgan, Alex');
+    expect(skins[0].holeRows[1].winnerName).toBe('Tie');
+    expect(skins[0].holeRows[1].isTie).toBe(true);
+  });
 });

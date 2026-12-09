@@ -638,7 +638,7 @@ export class TppDatabase {
       skinsGrossEnabled: Boolean(Number(r.skins_gross_enabled)),
       skinsNetEnabled: Boolean(Number(r.skins_net_enabled)),
       skinsCarryover: Boolean(Number(r.skins_carryover)),
-      skinsScope: (String(r.skins_scope ?? 'field') as 'flight' | 'field'),
+      skinsScope: (String(r.skins_scope ?? 'field') as 'flight' | 'division' | 'field'),
       skinsGrossPot: Number(r.skins_gross_pot ?? 0),
       skinsNetPot: Number(r.skins_net_pot ?? 0),
       skinsNetMaxHandicap:
