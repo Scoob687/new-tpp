@@ -8,6 +8,7 @@ import {
   calculatePlayingHandicap,
   calculateScrambleTeamHandicap,
   calculateSkins,
+  floorToHalfDollar,
   generatePlaceWeights,
 } from './golfEngine';
 import { DEFAULT_PAYOUT_CONFIG, DEFAULT_STABLEFORD_POINTS, EventBundle } from './types';
@@ -76,6 +77,7 @@ describe('Multi-Venue Stroke Play, Skins & Payouts', () => {
       skinsScope: 'field',
       skinsGrossPot: 200,
       skinsNetPot: 200,
+      skinsNetMaxHandicap: null,
       payoutEnabled: true,
       payoutConfig: {
         ...DEFAULT_PAYOUT_CONFIG,
@@ -455,5 +457,96 @@ describe('Multi-Venue Stroke Play, Skins & Payouts', () => {
       { ...baseGroup, members: [makeMember(1, true), makeMember(2, true)] },
     ]);
     expect(signs0).toHaveLength(0);
+  });
+
+  it('rounds payouts down to the nearest $0.50 for skins and placements', () => {
+    expect(floorToHalfDollar(33.33)).toBe(33);
+    expect(floorToHalfDollar(45.87)).toBe(45.5);
+    expect(floorToHalfDollar(33.5)).toBe(33.5);
+    expect(floorToHalfDollar(100 / 3)).toBe(33);
+  });
+
+  it('prevents double-dipping between Gross and Net (highest payout wins; Gross wins ties) while keeping Skins independent', () => {
+    // Give Alex (entry 1) BOTH lowest Gross (71) AND lowest Net (67) vs Sam (73 gross, 68 net)
+    const noDoubleDipBundle: EventBundle = {
+      ...sampleBundle,
+      event: {
+        ...sampleBundle.event,
+        skinsGrossPot: 100, // 3 skins -> $33.33 -> $33.00 each
+        payoutConfig: {
+          ...sampleBundle.event.payoutConfig,
+          totalPurse: 1000,
+          grossPct: 50, // $500 gross -> 1st $325, 2nd $175
+          netPct: 50, // $500 net -> 1st $325, 2nd $175 (equal payout -> Gross takes precedence!)
+          flightSettings: { 1: { payFieldPct: 50 } }, // top 2 paid
+        },
+      },
+      scores: [
+        // Alex: 71 gross, hcp 4 -> 67 net (1st Gross, 1st Net)
+        { ...sampleBundle.scores[0], courseHandicap: 4, playingHandicap: 4, netTotal: 67 },
+        // Sam: 73 gross, hcp 5 -> 68 net (2nd Gross, 2nd Net)
+        { ...sampleBundle.scores[1], courseHandicap: 5, playingHandicap: 5, netTotal: 68 },
+        // Chris: 90 gross, hcp 20 -> 70 net (3rd Net -> slides up!)
+        { ...sampleBundle.scores[2], courseHandicap: 20, playingHandicap: 20, netTotal: 70 },
+        // Jordan: 90 gross, hcp 18 -> 72 net (4th Net -> slides up!)
+        { ...sampleBundle.scores[3], courseHandicap: 18, playingHandicap: 18, netTotal: 72 },
+      ],
+    };
+
+    const lb = buildIndividualLeaderboard(noDoubleDipBundle);
+    const payouts = calculateEventPayouts(noDoubleDipBundle, lb);
+    const fl = payouts.flights[0];
+
+    const grossIds = new Set(fl.grossAwards.map((a) => a.entryId));
+    const netIds = new Set(fl.netAwards.map((a) => a.entryId));
+
+    // Zero overlap between Gross and Net placement winners
+    for (const id of grossIds) {
+      expect(netIds.has(id)).toBe(false);
+    }
+    // Equal 1st place payout ($325) -> Alex takes Gross (precedence over Net)
+    expect(fl.grossAwards[0].entryId).toBe(1);
+    expect(fl.grossAwards[0].amount).toBe(325);
+    // Sam also takes Gross ($175) or Net ($325) -> Net pays MORE ($325 > $175), so Sam takes Net 1st!
+    expect(fl.netAwards[0].entryId).toBe(2);
+    expect(fl.netAwards[0].amount).toBe(325);
+  });
+
+  it('caps Net Skins handicap strokes without affecting the main Net tournament', () => {
+    const cappedBundle: EventBundle = {
+      ...sampleBundle,
+      event: {
+        ...sampleBundle.event,
+        skinsNetMaxHandicap: 18,
+      },
+      scores: [
+        // Entry 1: shoots 4 on every hole, hcp 0 -> net 4 on every hole
+        {
+          ...sampleBundle.scores[0],
+          holes: new Array(18).fill(4),
+          grossTotal: 72,
+          courseHandicap: 0,
+          playingHandicap: 0,
+          netTotal: 72,
+        },
+        // Entry 2: shoots 5 on every hole, hcp 24 -> in main Net gets 24 strokes (net 66),
+        // but in Net Skins capped at 18 -> 1 stroke per hole -> net 4 on every hole (ties Entry 1 -> 0 skins!)
+        {
+          ...sampleBundle.scores[1],
+          holes: new Array(18).fill(5),
+          grossTotal: 90,
+          courseHandicap: 24,
+          playingHandicap: 24,
+          netTotal: 66,
+        },
+      ],
+      entries: sampleBundle.entries.slice(0, 2),
+    };
+
+    const lb = buildIndividualLeaderboard(cappedBundle);
+    expect(lb.find((r) => r.entryId === 2)!.totalNet).toBe(66); // Full 24 handicap kept in main Net!
+
+    const netSkins = calculateSkins(cappedBundle, 'net');
+    expect(netSkins[0].totalSkinsWon).toBe(0); // Capped at 18 -> 5 - 1 = 4 ties 4 - 0 = 4 on every hole!
   });
 });

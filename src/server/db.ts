@@ -129,6 +129,7 @@ export class TppDatabase {
         skins_scope TEXT DEFAULT 'field',
         skins_gross_pot REAL DEFAULT 0,
         skins_net_pot REAL DEFAULT 0,
+        skins_net_max_handicap INTEGER,
         payout_enabled INTEGER DEFAULT 0,
         payout_config_json TEXT NOT NULL,
         stableford_points_json TEXT NOT NULL,
@@ -243,6 +244,12 @@ export class TppDatabase {
     const pmCols = this.queryAll<{ name: string }>('PRAGMA table_info(pairing_members)');
     if (!pmCols.some((c) => c.name === 'is_walking')) {
       this.db.run('ALTER TABLE pairing_members ADD COLUMN is_walking INTEGER DEFAULT 0');
+    }
+
+    // Non-destructive v2.1 migration: ensure skins_net_max_handicap exists on older databases
+    const evCols = this.queryAll<{ name: string }>('PRAGMA table_info(events)');
+    if (!evCols.some((c) => c.name === 'skins_net_max_handicap')) {
+      this.db.run('ALTER TABLE events ADD COLUMN skins_net_max_handicap INTEGER');
     }
   }
 
@@ -634,6 +641,10 @@ export class TppDatabase {
       skinsScope: (String(r.skins_scope ?? 'field') as 'flight' | 'field'),
       skinsGrossPot: Number(r.skins_gross_pot ?? 0),
       skinsNetPot: Number(r.skins_net_pot ?? 0),
+      skinsNetMaxHandicap:
+        r.skins_net_max_handicap !== null && r.skins_net_max_handicap !== undefined
+          ? Number(r.skins_net_max_handicap)
+          : null,
       payoutEnabled: Boolean(Number(r.payout_enabled)),
       payoutConfig: JSON.parse(String(r.payout_config_json)),
       stablefordPoints: JSON.parse(String(r.stableford_points_json)),
@@ -652,8 +663,8 @@ export class TppDatabase {
     const eventId = this.run(
       `INSERT INTO events (name, subtitle, start_date, end_date, status, primary_format, handicap_mode, handicap_allowance_pct,
         team_size, best_ball_count, skins_gross_enabled, skins_net_enabled, skins_carryover, skins_scope, skins_gross_pot, skins_net_pot,
-        payout_enabled, payout_config_json, stableford_points_json, quota_base, tie_breaker_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        skins_net_max_handicap, payout_enabled, payout_config_json, stableford_points_json, quota_base, tie_breaker_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         e.name,
         e.subtitle || '',
@@ -671,6 +682,7 @@ export class TppDatabase {
         e.skinsScope || 'field',
         e.skinsGrossPot ?? 0,
         e.skinsNetPot ?? 0,
+        e.skinsNetMaxHandicap ?? null,
         e.payoutEnabled ? 1 : 0,
         JSON.stringify(e.payoutConfig ?? DEFAULT_PAYOUT_CONFIG),
         JSON.stringify(e.stablefordPoints ?? DEFAULT_STABLEFORD_POINTS),
@@ -710,7 +722,7 @@ export class TppDatabase {
     this.run(
       `UPDATE events SET name=?, subtitle=?, start_date=?, end_date=?, status=?, primary_format=?, handicap_mode=?,
        handicap_allowance_pct=?, team_size=?, best_ball_count=?, skins_gross_enabled=?, skins_net_enabled=?,
-       skins_carryover=?, skins_scope=?, skins_gross_pot=?, skins_net_pot=?, payout_enabled=?, payout_config_json=?,
+       skins_carryover=?, skins_scope=?, skins_gross_pot=?, skins_net_pot=?, skins_net_max_handicap=?, payout_enabled=?, payout_config_json=?,
        stableford_points_json=?, quota_base=?, tie_breaker_mode=? WHERE id=?`,
       [
         e.name ?? ex.name,
@@ -729,6 +741,7 @@ export class TppDatabase {
         e.skinsScope ?? ex.skins_scope,
         e.skinsGrossPot ?? ex.skins_gross_pot,
         e.skinsNetPot ?? ex.skins_net_pot,
+        e.skinsNetMaxHandicap !== undefined ? e.skinsNetMaxHandicap : ex.skins_net_max_handicap,
         e.payoutEnabled !== undefined ? (e.payoutEnabled ? 1 : 0) : ex.payout_enabled,
         e.payoutConfig ? JSON.stringify(e.payoutConfig) : ex.payout_config_json,
         e.stablefordPoints ? JSON.stringify(e.stablefordPoints) : ex.stableford_points_json,
@@ -1393,6 +1406,7 @@ export class TppDatabase {
       skinsScope: 'field',
       skinsGrossPot: 200,
       skinsNetPot: 200,
+      skinsNetMaxHandicap: 24,
       payoutEnabled: true,
       payoutConfig: {
         ...DEFAULT_PAYOUT_CONFIG,

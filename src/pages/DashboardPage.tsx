@@ -69,6 +69,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       skinsScope: 'field',
       skinsGrossPot: 200,
       skinsNetPot: 200,
+      skinsNetMaxHandicap: 24,
       payoutEnabled,
       payoutConfig: {
         ...DEFAULT_PAYOUT_CONFIG,

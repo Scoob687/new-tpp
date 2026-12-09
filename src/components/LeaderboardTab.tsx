@@ -283,7 +283,13 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ bundle }) => {
                   <p className="text-xs text-slate-500">
                     Pot: <strong>${sk.pot.toFixed(2)}</strong> • Total Skins Won:{' '}
                     <strong>{sk.totalSkinsWon}</strong> • Value/Skin:{' '}
-                    <strong>${sk.valuePerSkin.toFixed(2)}</strong>
+                    <strong>${sk.valuePerSkin.toFixed(2)}</strong> (rounded down to $0.50)
+                    {sk.kind === 'net' && bundle.event.skinsNetMaxHandicap !== null && (
+                      <span>
+                        {' '}
+                        • Max Hcp Cap: <strong>{bundle.event.skinsNetMaxHandicap}</strong>
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -346,11 +352,12 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ bundle }) => {
       {subTab === 'payouts' && payouts && (
         <div className="space-y-6">
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
-            Total Event Purse: <strong>${payouts.totalPurse.toLocaleString()}</strong> • Allocated
-            Across Flights: <strong>${payouts.allocatedPurse.toLocaleString()}</strong> • Gross/Net
+            Total Event Purse: <strong>${payouts.totalPurse.toLocaleString()}</strong> • Gross/Net
             Split: <strong>{bundle.event.payoutConfig.grossPct}%</strong> /{' '}
-            <strong>{bundle.event.payoutConfig.netPct}%</strong> (Adjust percentages in Setup &amp;
-            Venues)
+            <strong>{bundle.event.payoutConfig.netPct}%</strong> •{' '}
+            <span className="text-xs">
+              No double-dipping (players earn highest side; Gross wins ties). All payouts rounded down to nearest $0.50.
+            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

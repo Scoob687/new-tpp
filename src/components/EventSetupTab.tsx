@@ -254,7 +254,26 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                 <option value="flight">Separate by Flight</option>
               </select>
             </div>
-            <div className="flex items-end pb-1">
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Net Skins Max Handicap (Blank = No Cap)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={54}
+                placeholder="e.g. 18 or 24"
+                value={ev.skinsNetMaxHandicap ?? ''}
+                onChange={(e) =>
+                  setEv({
+                    ...ev,
+                    skinsNetMaxHandicap: e.target.value === '' ? null : Number(e.target.value),
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div className="flex flex-col justify-end pb-1">
               <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
                 <input
                   type="checkbox"
@@ -262,8 +281,11 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                   onChange={(e) => setEv({ ...ev, skinsCarryover: e.target.checked })}
                   className="h-4 w-4 rounded text-emerald-700"
                 />
-                Carry over tied holes
+                Carry over tied holes (unchecked = ties push)
               </label>
+              <span className="mt-1 text-[11px] text-slate-500">
+                Gross &amp; Net skins are scored independently; payouts round down to nearest $0.50.
+              </span>
             </div>
           </div>
         </div>
@@ -504,7 +526,7 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                 Optional Purse &amp; Flight Payout Manager
               </h3>
               <p className="text-xs text-slate-500">
-                Enter total prize money and adjust the % of players paid in each flight.
+                Enter total prize money and adjust the % of players paid per flight. Players cash in either Gross or Net (highest payout; Gross wins ties) and all payouts round down to the nearest $0.50.
               </p>
             </div>
           </div>

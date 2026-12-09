@@ -750,8 +750,14 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
         const tee = course?.tees.find((t) => t.id === teeId) ?? course?.tees[0];
         const ch = s?.courseHandicap ?? resolveEntryCourseHandicap(entry, event, tee, holesCount);
         const ph = s?.playingHandicap ?? calculatePlayingHandicap(ch, event.handicapAllowancePct);
+        const skinsHcp =
+          kind === 'net' &&
+          event.skinsNetMaxHandicap !== null &&
+          event.skinsNetMaxHandicap !== undefined
+            ? Math.min(ph, event.skinsNetMaxHandicap)
+            : ph;
         const dots = allocateStrokeDots(
-          ph,
+          skinsHcp,
           tee?.strokeIndex ?? Array.from({ length: 18 }, (_, i) => i + 1),
           holesCount
         );
@@ -808,7 +814,7 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
     }
 
     const totalSkinsWon = holeWinners.reduce((sum, hw) => sum + hw.skinsCount, 0);
-    const valuePerSkin = totalSkinsWon > 0 ? scopePot / totalSkinsWon : 0;
+    const valuePerSkin = totalSkinsWon > 0 ? floorToHalfDollar(scopePot / totalSkinsWon) : 0;
 
     const playerAgg = new Map<
       number,
@@ -816,7 +822,7 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
     >();
 
     for (const hw of holeWinners) {
-      hw.payoutAmount = Math.round(hw.skinsCount * valuePerSkin * 100) / 100;
+      hw.payoutAmount = floorToHalfDollar(hw.skinsCount * valuePerSkin);
       const existing = playerAgg.get(hw.entryId) ?? {
         entryId: hw.entryId,
         playerName: hw.playerName,
@@ -836,7 +842,7 @@ export function calculateSkins(bundle: EventBundle, kind: 'gross' | 'net'): Skin
       kind,
       pot: scopePot,
       totalSkinsWon,
-      valuePerSkin: Math.round(valuePerSkin * 100) / 100,
+      valuePerSkin,
       unwonCarryoverSkins: event.skinsCarryover ? carryover : 0,
       holeWinners,
       playerTotals: Array.from(playerAgg.values()).sort((a, b) => b.skinsCount - a.skinsCount),
@@ -906,8 +912,14 @@ export interface EventPayoutSummary {
   }[];
 }
 
-function roundMoney(value: number, mode: 'dollars' | 'cents'): number {
-  return mode === 'dollars' ? Math.round(value) : Math.round(value * 100) / 100;
+export function floorToHalfDollar(value: number): number {
+  if (value <= 0) return 0;
+  return Math.floor(value * 2 + 1e-9) / 2;
+}
+
+function roundMoney(value: number, mode: 'half_dollar' | 'dollars' | 'cents'): number {
+  if (mode === 'half_dollar') return floorToHalfDollar(value);
+  return mode === 'dollars' ? Math.floor(value + 1e-9) : Math.floor(value * 100 + 1e-9) / 100;
 }
 
 function distributePurseToStandings(
@@ -927,14 +939,8 @@ function distributePurseToStandings(
   const activeWeights =
     weights.length === actualSpots ? weights : generatePlaceWeights(actualSpots);
 
-  // Compute exact dollar per slot summing cleanly to purse
-  const unit = payoutConfig.roundTo === 'dollars' ? 1 : 0.01;
-  const slotPayouts = activeWeights.map((w) => roundMoney((purse * w) / 100, payoutConfig.roundTo));
-  const currentSum = slotPayouts.reduce((a, b) => a + b, 0);
-  const diff = roundMoney(purse - currentSum, payoutConfig.roundTo);
-  if (slotPayouts.length > 0 && Math.abs(diff) > 0) {
-    slotPayouts[0] = roundMoney(slotPayouts[0] + diff, payoutConfig.roundTo);
-  }
+  // Raw per-slot payouts (flooring to nearest $0.50 happens on each player's final award)
+  const slotPayouts = activeWeights.map((w) => (purse * w) / 100);
 
   // Sort candidates
   const sorted = [...valid].sort((a, b) => {
@@ -967,15 +973,12 @@ function distributePurseToStandings(
     }
 
     const tiedCount = j - i;
-    // Pool prizes from slot i up to min(j, actualSpots) - 1
     let pooled = 0;
     for (let s = i; s < Math.min(j, actualSpots); s++) {
       pooled += slotPayouts[s] ?? 0;
     }
-    const perPlayer =
-      payoutConfig.roundTo === 'dollars'
-        ? Math.round((pooled / tiedCount) * 100) / 100
-        : Math.round((pooled / tiedCount) * 100) / 100;
+    // Round every payout down to nearest $0.50 (e.g. $33.33 -> $33.00, $45.87 -> $45.50)
+    const perPlayer = floorToHalfDollar(pooled / tiedCount);
     const pos = i + 1;
     const posLabel = tiedCount > 1 ? `T${pos}` : `${pos}`;
 
@@ -995,8 +998,6 @@ function distributePurseToStandings(
     i = j;
   }
 
-  // Ensure parameter unit isn't flagged unused
-  void unit;
   return awards;
 }
 
@@ -1046,9 +1047,9 @@ export function calculateEventPayouts(
       flightShare = (fg.customSharePct ?? 0) / customShareSum;
     }
 
-    const flightPurse = roundMoney(totalPurse * flightShare, cfg.roundTo);
-    const grossPurse = roundMoney((flightPurse * cfg.grossPct) / 100, cfg.roundTo);
-    const netPurse = roundMoney(flightPurse - grossPurse, cfg.roundTo);
+    const flightPurse = Math.round(totalPurse * flightShare * 100) / 100;
+    const grossPurse = Math.round(((flightPurse * cfg.grossPct) / 100) * 100) / 100;
+    const netPurse = Math.round((flightPurse - grossPurse) * 100) / 100;
 
     const paidSpots =
       fg.entryCount > 0 ? Math.max(1, Math.round((fg.entryCount * fg.payFieldPct) / 100)) : 0;
@@ -1058,8 +1059,53 @@ export function calculateEventPayouts(
         ? customWeights
         : generatePlaceWeights(paidSpots);
 
-    const grossAwards = distributePurseToStandings(fg.rows, grossPurse, paidSpots, placeWeights, 'gross', cfg);
-    const netAwards = distributePurseToStandings(fg.rows, netPurse, paidSpots, placeWeights, 'net', cfg);
+    // Iterative no-double-dipping resolution:
+    // A player cannot cash in both Gross and Net; they keep whichever side pays more
+    // (Gross wins on equal payout) and are removed from the other side, sliding remaining players up.
+    const excludedFromGross = new Set<number>();
+    const excludedFromNet = new Set<number>();
+    let grossAwards: PayoutAward[] = [];
+    let netAwards: PayoutAward[] = [];
+
+    for (let iter = 0; iter <= fg.rows.length + 2; iter++) {
+      grossAwards = distributePurseToStandings(
+        fg.rows.filter((r) => !excludedFromGross.has(r.entryId)),
+        grossPurse,
+        paidSpots,
+        placeWeights,
+        'gross',
+        cfg
+      );
+      netAwards = distributePurseToStandings(
+        fg.rows.filter((r) => !excludedFromNet.has(r.entryId)),
+        netPurse,
+        paidSpots,
+        placeWeights,
+        'net',
+        cfg
+      );
+
+      const grossByEntry = new Map(grossAwards.map((a) => [a.entryId, a]));
+      const conflicts = netAwards
+        .filter((na) => grossByEntry.has(na.entryId))
+        .map((na) => ({
+          entryId: na.entryId,
+          grossAmt: grossByEntry.get(na.entryId)!.amount,
+          netAmt: na.amount,
+          maxAmt: Math.max(grossByEntry.get(na.entryId)!.amount, na.amount),
+        }));
+
+      if (conflicts.length === 0) break;
+
+      // Resolve highest-payout conflict first so cascading shifts are deterministic
+      conflicts.sort((a, b) => b.maxAmt - a.maxAmt || b.grossAmt - a.grossAmt || a.entryId - b.entryId);
+      const top = conflicts[0];
+      if (top.grossAmt >= top.netAmt) {
+        excludedFromNet.add(top.entryId);
+      } else {
+        excludedFromGross.add(top.entryId);
+      }
+    }
 
     return {
       flightId: fg.flightId,

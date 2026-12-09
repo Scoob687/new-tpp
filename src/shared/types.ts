@@ -176,7 +176,7 @@ export interface PayoutConfig {
   netPct: number;
   flightAllocationMode: 'proportional' | 'equal' | 'custom';
   tieMode: 'split' | 'match_of_cards';
-  roundTo: 'dollars' | 'cents';
+  roundTo: 'half_dollar' | 'dollars' | 'cents';
   flightSettings: Record<number, FlightPayoutConfig>;
 }
 
@@ -186,7 +186,7 @@ export const DEFAULT_PAYOUT_CONFIG: PayoutConfig = {
   netPct: 70,
   flightAllocationMode: 'proportional',
   tieMode: 'split',
-  roundTo: 'dollars',
+  roundTo: 'half_dollar',
   flightSettings: {},
 };
 
@@ -208,6 +208,7 @@ export interface GolfEvent {
   skinsScope: 'flight' | 'field';
   skinsGrossPot: number;
   skinsNetPot: number;
+  skinsNetMaxHandicap: number | null;
   payoutEnabled: boolean;
   payoutConfig: PayoutConfig;
   stablefordPoints: StablefordPoints;
