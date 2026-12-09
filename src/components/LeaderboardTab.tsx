@@ -244,7 +244,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ bundle }) => {
                           <span className="text-slate-400"> / </span>
                           <span className="font-bold text-emerald-700">{rd.net ?? '—'}</span>
                           <div className="text-[10px] text-slate-400">
-                            {rd.venueLabel} (CH {rd.courseHandicap})
+                            {rd.venueLabel} (CH {rd.playingHandicap})
                           </div>
                         </td>
                       ))}

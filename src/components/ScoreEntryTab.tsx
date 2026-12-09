@@ -385,8 +385,7 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                     {venue?.label || course?.name || 'Course'} • {tee?.name || 'Default Tee'}
                   </span>
                   <span className="text-xs text-slate-600">
-                    CH: <strong>{draft.courseHandicap}</strong> • PH:{' '}
-                    <strong>{draft.playingHandicap}</strong>
+                    CH: <strong>{draft.playingHandicap}</strong>
                   </span>
                 </div>
 

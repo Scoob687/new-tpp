@@ -97,6 +97,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
   const [scoreScope, setScoreScope] = useState<'total' | number>(bundle.rounds[0]?.id ?? 'total');
   const [oneFlightPerPage, setOneFlightPerPage] = useState(true);
   const [filterFlightId, setFilterFlightId] = useState<number | 'all'>('all');
+  const [resultsGroupBy, setResultsGroupBy] = useState<'field' | 'flight' | 'division'>('field');
   const [exporting, setExporting] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -685,7 +686,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   ['showStrokeIndex', 'Stroke Index'],
                   ['showTeeName', 'Tee Name'],
                   ['showHandicapIndex', 'Hcp Index'],
-                  ['showCoursePlayingHcp', 'CH / PH'],
+                  ['showCoursePlayingHcp', 'CH'],
                   ['showFlight', 'Flight'],
                   ['showSignatures', 'Signatures'],
                 ] as const
@@ -743,6 +744,47 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                 Teams ({bundle.teams.length})
               </button>
             </div>
+          </div>
+        )}
+
+        {reportType === 'results' && (
+          <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-700">Group Combined Results By:</span>
+              <div className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+                {(
+                  [
+                    { id: 'field', label: 'Full Field' },
+                    { id: 'flight', label: 'By Flight' },
+                    { id: 'division', label: 'By Division' },
+                  ] as const
+                ).map((opt, idx) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setResultsGroupBy(opt.id)}
+                    className={`${idx > 0 ? 'border-l border-slate-300' : ''} px-3 py-1 font-semibold ${
+                      resultsGroupBy === opt.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white text-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {resultsGroupBy !== 'field' && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={oneFlightPerPage}
+                  onChange={(e) => setOneFlightPerPage(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded text-emerald-700"
+                />
+                1 {resultsGroupBy === 'division' ? 'Division' : 'Flight'} per Page
+              </label>
+            )}
           </div>
         )}
       </div>
@@ -951,7 +993,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                               if (scOpts.showHandicapIndex && entry.handicapIndexSnapshot !== null) {
                                 sub.push(`Idx ${entry.handicapIndexSnapshot.toFixed(1)}`);
                               }
-                              if (scOpts.showCoursePlayingHcp) sub.push(`CH ${ch} / PH ${ph}`);
+                              if (scOpts.showCoursePlayingHcp) sub.push(`CH ${ph}`);
 
                               return (
                                 <tr
@@ -1130,6 +1172,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                           tee,
                           course?.holesCount ?? 18
                         );
+                        const ph = calculatePlayingHandicap(ch, bundle.event.handicapAllowancePct);
                         const fl = en.flightId ? flightMap.get(en.flightId)?.name : '';
                         return (
                           <li key={m.id} className="flex items-center justify-between gap-2 py-1.5">
@@ -1137,7 +1180,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                               {en.player?.lastName}, {en.player?.firstName}
                             </span>
                             <span className="text-[11px] text-slate-600">
-                              {[fl, tee?.name, `CH ${ch}`, m.isWalking ? 'Walk' : 'Ride']
+                              {[fl, tee?.name, `CH ${ph}`, m.isWalking ? 'Walk' : 'Ride']
                                 .filter(Boolean)
                                 .join(' • ')}
                             </span>
@@ -1172,7 +1215,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   <th className="border border-slate-700 px-2.5 py-2">GHIN #</th>
                   <th className="border border-slate-700 px-2.5 py-2">Venue / Tee</th>
                   <th className="border border-slate-700 px-2.5 py-2 text-right">Hcp Idx</th>
-                  <th className="border border-slate-700 px-2.5 py-2 text-right">CH / PH</th>
+                  <th className="border border-slate-700 px-2.5 py-2 text-right">CH</th>
                 </tr>
               </thead>
               <tbody>
@@ -1195,7 +1238,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       {row.index !== null ? row.index.toFixed(1) : '—'}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold">
-                      {row.ch} / {row.ph}
+                      {row.ph}
                     </td>
                   </tr>
                 ))}
@@ -1264,7 +1307,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   <tr className="bg-slate-900 text-white">
                     <th className="border border-slate-700 px-3 py-2.5">Player</th>
                     <th className="border border-slate-700 px-3 py-2.5">Flight</th>
-                    <th className="w-24 border border-slate-700 px-3 py-2.5 text-right">CH / PH</th>
+                    <th className="w-24 border border-slate-700 px-3 py-2.5 text-right">CH</th>
                     <th className="w-28 border border-slate-700 px-3 py-2.5 text-center">
                       Gross Skins
                     </th>
@@ -1281,7 +1324,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       </td>
                       <td className="border border-slate-300 px-3 py-1.5">{row.flightName || '—'}</td>
                       <td className="border border-slate-300 px-3 py-1.5 text-right font-mono font-semibold">
-                        {row.ch} / {row.ph}
+                        {row.ph}
                       </td>
                       <td className="border border-slate-300 px-3 py-1.5 text-center">
                         <span className="inline-block h-5 w-5 rounded border-2 border-slate-700 bg-white" />
@@ -1319,7 +1362,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   <th className="border border-slate-700 px-2.5 py-2">Tee</th>
                   <th className="border border-slate-700 px-2.5 py-2">Mode</th>
                   <th className="border border-slate-700 px-2.5 py-2 text-right">Idx</th>
-                  <th className="border border-slate-700 px-2.5 py-2 text-right">CH / PH</th>
+                  <th className="border border-slate-700 px-2.5 py-2 text-right">CH</th>
                 </tr>
               </thead>
               <tbody>
@@ -1338,7 +1381,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       {row.index !== null ? row.index.toFixed(1) : '—'}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold">
-                      {row.ch} / {row.ph}
+                      {row.ph}
                     </td>
                   </tr>
                 ))}
@@ -1681,9 +1724,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
               if (bv === null) return -1;
               return av - bv || a.playerName.localeCompare(b.playerName);
             });
-            const ranks = computeSimpleRanks(sorted, (r) =>
+
+            // Skip players paid on the OTHER side when numbering ranks on this report
+            // so the first player actually getting paid here is Rank 1 (and unpaid golfers continue after)
+            const eligibleRows = sorted.filter((row) => {
+              const award = awardByEntry.get(row.entryId);
+              const paidElsewhere = paidFinishByEntry.get(row.entryId);
+              return Boolean(award) || !paidElsewhere || paidElsewhere.side === sideLabel;
+            });
+            const eligibleRanks = computeSimpleRanks(eligibleRows, (r) =>
               side === 'gross' ? r.totalGross : r.totalNet
             );
+            const rankByEntryId = new Map<number, number | null>();
+            eligibleRows.forEach((r, i) => rankByEntryId.set(r.entryId, eligibleRanks[i]));
 
             return (
               <div
@@ -1733,20 +1786,24 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {sorted.map((row, idx) => {
+                      {sorted.map((row) => {
                         const award = awardByEntry.get(row.entryId);
                         const paidElsewhere = paidFinishByEntry.get(row.entryId);
-                        const otherSideLabel =
-                          !award && paidElsewhere && paidElsewhere.side !== sideLabel
-                            ? `Paid ${paidElsewhere.display}`
-                            : '';
+                        const isPaidOtherSide =
+                          !award && paidElsewhere && paidElsewhere.side !== sideLabel;
+                        const otherSideLabel = isPaidOtherSide
+                          ? `Paid ${paidElsewhere.display}`
+                          : '';
+                        const displayRank = isPaidOtherSide
+                          ? ''
+                          : rankByEntryId.get(row.entryId) ?? '—';
 
                         return (
                           <tr
                             key={row.entryId}
                             className={award ? 'bg-emerald-50/50 font-semibold' : ''}
                           >
-                            <td className="py-1 font-mono text-slate-700">{ranks[idx] ?? '—'}</td>
+                            <td className="py-1 font-mono text-slate-700">{displayRank}</td>
                             <td className="py-1 text-slate-900">{row.playerName}</td>
                             <td className="py-1 text-right font-mono text-slate-900">
                               {(side === 'gross' ? row.totalGross : row.totalNet) ?? '—'}
@@ -1801,16 +1858,40 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
           );
         })()}
 
-        {/* 12. COMBINED RESULTS & PAYOUTS (Shows ONLY Paid Finishing Position per Player!) */}
-        {reportType === 'results' && (
-          <div className="report-page mx-auto w-full max-w-[8.2in] space-y-6 rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-            <div className="border-b-2 border-slate-900 pb-3">
-              <h2 className="text-xl font-extrabold uppercase text-slate-900">
-                {bundle.event.name} — Official Results &amp; Payouts
-              </h2>
-              <p className="text-xs text-slate-600">{bundle.event.subtitle}</p>
-            </div>
+        {/* 12. COMBINED RESULTS & PAYOUTS (Full Field, By Flight, or By Division; Paid-Only Finishing Position) */}
+        {reportType === 'results' && (() => {
+          let groups: { key: string; title: string; rows: IndividualLeaderboardRow[] }[] = [];
 
+          if (resultsGroupBy === 'flight' && bundle.flights.length > 0) {
+            groups = bundle.flights.map((f) => ({
+              key: `flight-${f.id}`,
+              title: `Flight: ${f.name}`,
+              rows: leaderboard.filter((r) => r.flightId === f.id),
+            }));
+          } else if (resultsGroupBy === 'division' && bundle.flights.length > 0) {
+            const divOrder: string[] = [];
+            const divMap = new Map<string, Set<number>>();
+            for (const f of bundle.flights) {
+              const dName = (f.division || 'Regular').trim();
+              if (!divMap.has(dName)) {
+                divOrder.push(dName);
+                divMap.set(dName, new Set());
+              }
+              divMap.get(dName)!.add(f.id);
+            }
+            groups = divOrder.map((dName) => {
+              const fIds = divMap.get(dName)!;
+              return {
+                key: `div-${dName}`,
+                title: `${dName} Division`,
+                rows: leaderboard.filter((r) => r.flightId !== null && fIds.has(r.flightId)),
+              };
+            });
+          } else {
+            groups = [{ key: 'field', title: 'Full Field', rows: leaderboard }];
+          }
+
+          const renderResultsTable = (rows: IndividualLeaderboardRow[]) => (
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="bg-slate-900 text-white">
@@ -1827,7 +1908,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                 </tr>
               </thead>
               <tbody>
-                {[...leaderboard]
+                {[...rows]
                   .sort((a, b) => {
                     const pa = paidFinishByEntry.get(a.entryId);
                     const pb = paidFinishByEntry.get(b.entryId);
@@ -1841,11 +1922,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                     return (
                       <tr key={r.entryId} className="odd:bg-white even:bg-slate-50">
                         <td className="border border-slate-300 px-2.5 py-1.5 font-bold text-emerald-800">
-                          {bundle.event.payoutEnabled
-                            ? paid
-                              ? paid.display
-                              : '—'
-                            : r.netRank}
+                          {bundle.event.payoutEnabled ? (paid ? paid.display : '—') : r.netRank}
                         </td>
                         <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
                           {r.playerName}
@@ -1867,75 +1944,126 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                   })}
               </tbody>
             </table>
+          );
 
-            {(grossSkins.length > 0 || netSkins.length > 0) && (
-              <div className="grid grid-cols-2 gap-4">
-                {[...grossSkins, ...netSkins].map((sk, idx) => (
-                  <div key={idx} className="rounded border border-slate-300 p-3 text-xs">
-                    <div className="mb-1.5 font-bold uppercase text-slate-800">
-                      {sk.kind} Skins — {sk.scopeLabel} ({sk.totalSkinsWon} @ $
-                      {sk.valuePerSkin.toFixed(2)} each)
+          if (resultsGroupBy !== 'field' && oneFlightPerPage) {
+            return groups.map((grp, idx) => (
+              <div
+                key={grp.key}
+                className="report-page mx-auto flex min-h-[10in] w-full max-w-[8.2in] flex-col justify-between rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
+                    <div>
+                      <h2 className="text-xl font-extrabold uppercase text-slate-900">
+                        {bundle.event.name} — Official Results &amp; Payouts
+                      </h2>
+                      <p className="text-xs font-bold text-emerald-800">{grp.title}</p>
                     </div>
-                    {sk.playerTotals.length === 0 ? (
-                      <div className="text-slate-400">No skins won.</div>
-                    ) : (
-                      sk.playerTotals.map((pt) => (
-                        <div key={pt.entryId} className="flex justify-between py-0.5">
-                          <span>
-                            {pt.playerName} (Holes {pt.holesWon.join(', ')})
-                          </span>
-                          <span className="font-mono font-bold">${pt.payout.toFixed(2)}</span>
-                        </div>
-                      ))
-                    )}
+                    <div className="text-xs text-slate-600">Page: {idx + 1}</div>
                   </div>
-                ))}
+                  {renderResultsTable(grp.rows)}
+                </div>
+                <div className="mt-6 border-t border-slate-300 pt-2 text-center text-[11px] font-semibold text-slate-500">
+                  {printedFooter}
+                </div>
               </div>
-            )}
+            ));
+          }
 
-            {payouts && payouts.playerCombinedPayouts.length > 0 && (
-              <div>
-                <h3 className="mb-2 text-sm font-bold uppercase text-slate-900">
-                  Total Player Payouts (Purse + Skins, rounded down to $0.50)
-                </h3>
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="bg-emerald-800 text-white">
-                      <th className="border border-emerald-700 px-2.5 py-1.5">Player</th>
-                      <th className="border border-emerald-700 px-2.5 py-1.5">Flight</th>
-                      <th className="border border-emerald-700 px-2.5 py-1.5 text-right">Purse</th>
-                      <th className="border border-emerald-700 px-2.5 py-1.5 text-right">Skins</th>
-                      <th className="border border-emerald-700 px-2.5 py-1.5 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payouts.playerCombinedPayouts.map((p) => (
-                      <tr key={p.entryId} className="odd:bg-white even:bg-slate-50">
-                        <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
-                          {p.playerName}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-1.5">{p.flightName}</td>
-                        <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
-                          ${(p.grossAmount + p.netAmount).toFixed(2)}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
-                          ${(p.grossSkinsAmount + p.netSkinsAmount).toFixed(2)}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold text-emerald-800">
-                          ${p.totalAmount.toFixed(2)}
-                        </td>
+          return (
+            <div className="report-page mx-auto w-full max-w-[8.2in] space-y-6 rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
+              <div className="border-b-2 border-slate-900 pb-3">
+                <h2 className="text-xl font-extrabold uppercase text-slate-900">
+                  {bundle.event.name} — Official Results &amp; Payouts
+                </h2>
+                <p className="text-xs text-slate-600">{bundle.event.subtitle}</p>
+              </div>
+
+              {groups.map((grp) => (
+                <div key={grp.key} className="space-y-2">
+                  {resultsGroupBy !== 'field' && (
+                    <h3 className="text-sm font-bold uppercase text-emerald-800">{grp.title}</h3>
+                  )}
+                  {renderResultsTable(grp.rows)}
+                </div>
+              ))}
+
+              {(grossSkins.length > 0 || netSkins.length > 0) && (
+                <div className="grid grid-cols-2 gap-4">
+                  {[...grossSkins, ...netSkins].map((sk, idx) => (
+                    <div key={idx} className="rounded border border-slate-300 p-3 text-xs">
+                      <div className="mb-1.5 font-bold uppercase text-slate-800">
+                        {sk.kind} Skins — {sk.scopeLabel} ({sk.totalSkinsWon} @ $
+                        {sk.valuePerSkin.toFixed(2)} each)
+                      </div>
+                      {sk.playerTotals.length === 0 ? (
+                        <div className="text-slate-400">No skins won.</div>
+                      ) : (
+                        sk.playerTotals.map((pt) => (
+                          <div key={pt.entryId} className="flex justify-between py-0.5">
+                            <span>
+                              {pt.playerName} (Holes {pt.holesWon.join(', ')})
+                            </span>
+                            <span className="font-mono font-bold">${pt.payout.toFixed(2)}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {payouts && payouts.playerCombinedPayouts.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-bold uppercase text-slate-900">
+                    Total Player Payouts (Purse + Skins, rounded down to $0.50)
+                  </h3>
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="bg-emerald-800 text-white">
+                        <th className="border border-emerald-700 px-2.5 py-1.5">Player</th>
+                        <th className="border border-emerald-700 px-2.5 py-1.5">Flight</th>
+                        <th className="border border-emerald-700 px-2.5 py-1.5 text-right">
+                          Purse
+                        </th>
+                        <th className="border border-emerald-700 px-2.5 py-1.5 text-right">
+                          Skins
+                        </th>
+                        <th className="border border-emerald-700 px-2.5 py-1.5 text-right">
+                          Total
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody>
+                      {payouts.playerCombinedPayouts.map((p) => (
+                        <tr key={p.entryId} className="odd:bg-white even:bg-slate-50">
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
+                            {p.playerName}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5">{p.flightName}</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
+                            ${(p.grossAmount + p.netAmount).toFixed(2)}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
+                            ${(p.grossSkinsAmount + p.netSkinsAmount).toFixed(2)}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold text-emerald-800">
+                            ${p.totalAmount.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-            <div className="border-t border-slate-300 pt-2 text-center text-[11px] font-semibold text-slate-500">
-              {printedFooter}
+              <div className="border-t border-slate-300 pt-2 text-center text-[11px] font-semibold text-slate-500">
+                {printedFooter}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

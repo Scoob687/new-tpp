@@ -227,7 +227,7 @@ export const Form405ScorecardPage: React.FC<Form405ScorecardPageProps> = ({
                     if (opts.showHandicapIndex && entry.handicapIndexSnapshot !== null) {
                       sub.push(`Idx ${entry.handicapIndexSnapshot.toFixed(1)}`);
                     }
-                    if (opts.showCoursePlayingHcp) sub.push(`CH ${ch} / PH ${ph}`);
+                    if (opts.showCoursePlayingHcp) sub.push(`CH ${ph}`);
 
                     return (
                       <tr key={m.id} className={opts.mode === 'individual' ? 'h-12' : 'h-8'}>
@@ -282,7 +282,7 @@ export const Form405ScorecardPage: React.FC<Form405ScorecardPageProps> = ({
               </div>
             </div>
 
-            {/* Bottom 1.0in Tear-Off Official Score / Marker Strip */}
+            {/* Bottom 1.0in Tear-Off Marker's Own Score Strip (No top player name!) */}
             <div
               className="flex flex-col justify-between bg-slate-50/40 px-[0.22in] py-[0.08in]"
               style={{
@@ -291,16 +291,7 @@ export const Form405ScorecardPage: React.FC<Form405ScorecardPageProps> = ({
               }}
             >
               <div className="flex items-center justify-between text-[8.5px] font-bold uppercase text-slate-700">
-                <span>
-                  Official Tear-Off Score Strip —{' '}
-                  {card.members
-                    .map((m) => {
-                      const en = entryMap.get(m.eventEntryId);
-                      return en?.player ? `${en.player.lastName}, ${en.player.firstName}` : '';
-                    })
-                    .filter(Boolean)
-                    .join(' / ')}
-                </span>
+                <span>MARKER&apos;S SCORES</span>
                 <span>
                   {selectedRound?.name} • Grp {g.groupNumber} • Hole {g.startingHole}
                   {g.startingWave}
