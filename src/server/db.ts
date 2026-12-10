@@ -65,6 +65,33 @@ export class TppDatabase {
     fs.renameSync(tmp, this.dbPath);
   }
 
+  public restoreFromBuffer(buf: Uint8Array): void {
+    // Verify SQLite magic header ("SQLite format 3\0")
+    const header = Buffer.from(buf.slice(0, 16)).toString('utf8');
+    if (buf.length < 100 || !header.startsWith('SQLite format 3')) {
+      throw new Error('Selected file is not a valid SQLite (.db) database.');
+    }
+
+    const candidate = new this.SQL.Database(buf);
+    const prevDb = this.db;
+    try {
+      // Swap in temporarily to run non-destructive migrations & validate schema
+      this.db = candidate;
+      this.createSchema();
+      this.queryAll('SELECT id FROM courses LIMIT 1');
+      this.queryAll('SELECT id FROM players LIMIT 1');
+      this.queryAll('SELECT id FROM events LIMIT 1');
+      this.persist();
+      prevDb.close();
+    } catch (err) {
+      this.db = prevDb;
+      candidate.close();
+      throw err instanceof Error
+        ? err
+        : new Error('Database file could not be loaded or is corrupted.');
+    }
+  }
+
   private createSchema(): void {
     this.db.run(`
       PRAGMA foreign_keys = ON;

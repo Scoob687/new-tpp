@@ -166,6 +166,18 @@ describe('TppDatabase Integration', () => {
     const afterPlayerUpdate = db2.getEventBundle(eventId)!;
     expect(afterPlayerUpdate.entries.find((en) => en.id === e1.id)!.handicapIndexSnapshot).toBe(-1.5);
 
+    // Verify restoreFromBuffer imports a valid .db file cleanly and rejects invalid files
+    const exportedBytes = fs.readFileSync(dbPath);
+    const targetDbPath = path.join(tmpDir, 'coworker.db');
+    const coworkerDb = new TppDatabase(targetDbPath);
+    await coworkerDb.init();
+    expect(coworkerDb.listEvents()).toHaveLength(0);
+
+    expect(() => coworkerDb.restoreFromBuffer(new Uint8Array(Buffer.from('not a db')))).toThrow();
+    coworkerDb.restoreFromBuffer(new Uint8Array(exportedBytes));
+    expect(coworkerDb.listEvents()).toHaveLength(1);
+    expect(coworkerDb.listPlayers().length).toBeGreaterThanOrEqual(8);
+
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

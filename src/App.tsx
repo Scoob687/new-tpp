@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Course, EventBundle, GolfEvent, Player } from '@shared/types';
 import { api } from './api';
 import { DashboardPage } from './pages/DashboardPage';
@@ -21,6 +21,7 @@ import {
   Printer,
   ArrowLeft,
   Download,
+  Upload,
 } from 'lucide-react';
 
 type TopSection = 'events' | 'courses' | 'players';
@@ -35,6 +36,8 @@ export function App() {
   const [eventTab, setEventTab] = useState<EventTab>('setup');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dbStatusMsg, setDbStatusMsg] = useState<string | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const loadMasterData = useCallback(async () => {
     try {
@@ -70,6 +73,37 @@ export function App() {
     if (activeBundle) {
       const bundle = await api.getEvent(activeBundle.event.id);
       setActiveBundle(bundle);
+    }
+  };
+
+  const handleRestoreDatabase = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (
+      !confirm(
+        `Replace your current New TPP database with "${file.name}"?\n\nTip: Click "Backup Database (.db)" first if you want a safety copy of your current data.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+      }
+      const base64 = btoa(binary);
+      await api.restoreBackup(base64);
+      setActiveBundle(null);
+      setSection('events');
+      await loadMasterData();
+      setDbStatusMsg(`Database "${file.name}" imported successfully!`);
+      setTimeout(() => setDbStatusMsg(null), 5000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import database file.');
     }
   };
 
@@ -171,14 +205,28 @@ export function App() {
           )}
         </div>
 
-        <div className="border-t border-slate-800 p-4 text-xs text-slate-400">
+        <div className="space-y-2 border-t border-slate-800 p-4 text-xs text-slate-400">
           <a
             href={`${window.__NEW_TPP_API_BASE__ || ''}/api/backup/download`}
             className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <Download className="h-3.5 w-3.5" /> Backup Database (.db)
           </a>
-          <div className="mt-2 text-[10px] text-slate-500">
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            className="flex w-full items-center gap-2 rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-3 py-2 font-medium text-emerald-300 hover:bg-emerald-900/60 hover:text-white"
+          >
+            <Upload className="h-3.5 w-3.5" /> Import Database (.db)
+          </button>
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept=".db,.sqlite,.sqlite3"
+            className="hidden"
+            onChange={handleRestoreDatabase}
+          />
+          <div className="pt-1 text-[10px] text-slate-500">
             Offline SQLite • Mac, Windows &amp; Server Ready
           </div>
         </div>
@@ -189,6 +237,14 @@ export function App() {
         {error && (
           <div className="no-print mb-6 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">
             <strong>Backend Notice:</strong> {error}
+          </div>
+        )}
+        {dbStatusMsg && (
+          <div className="no-print mb-6 flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+            <span>{dbStatusMsg}</span>
+            <button onClick={() => setDbStatusMsg(null)} className="text-xs underline">
+              Dismiss
+            </button>
           </div>
         )}
 

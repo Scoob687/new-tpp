@@ -36,6 +36,11 @@ async function req<T>(url: string, options?: RequestInit): Promise<T> {
 export const api = {
   health: () => req<{ ok: boolean; app: string; dbPath: string }>('/api/health'),
   seedDemo: () => req<{ eventId: number }>('/api/seed-demo', { method: 'POST' }),
+  restoreBackup: (base64: string) =>
+    req<{ ok: boolean }>('/api/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify({ base64 }),
+    }),
 
   // Courses
   listCourses: () => req<Course[]>('/api/courses'),

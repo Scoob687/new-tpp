@@ -6,7 +6,7 @@ import { TppDatabase } from './db';
 export function createApiApp(db: TppDatabase) {
   const app = express();
   app.use(cors());
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '50mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, app: 'New TPP', dbPath: db.getDbPath() });
@@ -188,6 +188,22 @@ export function createApiApp(db: TppDatabase) {
     const dbPath = db.getDbPath();
     if (!fs.existsSync(dbPath)) return res.status(404).end();
     res.download(dbPath, 'new-tpp-backup.db');
+  });
+
+  app.post('/api/backup/restore', (req, res) => {
+    try {
+      const base64 = String(req.body?.base64 || '');
+      if (!base64) {
+        return res.status(400).json({ error: 'Missing database file payload.' });
+      }
+      const buf = Buffer.from(base64, 'base64');
+      db.restoreFromBuffer(new Uint8Array(buf));
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to restore database.',
+      });
+    }
   });
 
   return app;
