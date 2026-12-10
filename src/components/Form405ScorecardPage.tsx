@@ -3,6 +3,8 @@ import { EventBundle, PairingGroup, PairingMember, Round } from '@shared/types';
 import {
   allocateStrokeDots,
   calculatePlayingHandicap,
+  formatCourseHandicap,
+  formatHandicapIndex,
   resolveEntryCourseHandicap,
 } from '@shared/golfEngine';
 
@@ -225,9 +227,9 @@ export const Form405ScorecardPage: React.FC<Form405ScorecardPageProps> = ({
                     if (opts.showFlight && fl) sub.push(fl);
                     if (opts.showTeeName && pTee?.name) sub.push(pTee.name);
                     if (opts.showHandicapIndex && entry.handicapIndexSnapshot !== null) {
-                      sub.push(`Idx ${entry.handicapIndexSnapshot.toFixed(1)}`);
+                      sub.push(`Idx ${formatHandicapIndex(entry.handicapIndexSnapshot)}`);
                     }
-                    if (opts.showCoursePlayingHcp) sub.push(`CH ${ph}`);
+                    if (opts.showCoursePlayingHcp) sub.push(`CH ${formatCourseHandicap(ph)}`);
 
                     return (
                       <tr key={m.id} className={opts.mode === 'individual' ? 'h-12' : 'h-8'}>

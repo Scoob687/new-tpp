@@ -8,6 +8,7 @@ import {
   TournamentFormat,
 } from '@shared/types';
 import { api } from '../api';
+import { NumberInput } from '../components/NumberInput';
 import { Plus, Trophy, Calendar, Sparkles, Trash2, ArrowRight } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -170,12 +171,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600">Number of Rounds</label>
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 max={10}
                 value={roundCount}
-                onChange={(e) => setRoundCount(Number(e.target.value))}
+                onChange={(val) => setRoundCount(val ?? 1)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -210,12 +210,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   Enable Purse
                 </label>
                 {payoutEnabled && (
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
-                    step={10}
                     value={totalPurse}
-                    onChange={(e) => setTotalPurse(Number(e.target.value))}
+                    onChange={(val) => setTotalPurse(val ?? 0)}
                     className="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
                     placeholder="$ Purse"
                   />

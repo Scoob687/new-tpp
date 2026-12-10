@@ -5,6 +5,8 @@ import {
   buildTeamLeaderboard,
   calculateEventPayouts,
   calculateSkins,
+  formatCourseHandicap,
+  formatHandicapIndex,
 } from '@shared/golfEngine';
 import { Trophy, Award, DollarSign } from 'lucide-react';
 
@@ -236,7 +238,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ bundle }) => {
                       </td>
                       <td className="px-4 py-2.5 text-xs text-slate-600">{r.flightName}</td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs text-slate-600">
-                        {r.handicapIndex !== null ? r.handicapIndex.toFixed(1) : '—'}
+                        {formatHandicapIndex(r.handicapIndex)}
                       </td>
                       {r.roundDetails.map((rd) => (
                         <td key={rd.roundId} className="px-3 py-2.5 text-right font-mono text-xs">
@@ -244,7 +246,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ bundle }) => {
                           <span className="text-slate-400"> / </span>
                           <span className="font-bold text-emerald-700">{rd.net ?? '—'}</span>
                           <div className="text-[10px] text-slate-400">
-                            {rd.venueLabel} (CH {rd.playingHandicap})
+                            {rd.venueLabel} (CH {formatCourseHandicap(rd.playingHandicap)})
                           </div>
                         </td>
                       ))}

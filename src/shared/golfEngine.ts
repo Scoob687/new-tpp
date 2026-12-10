@@ -13,6 +13,42 @@ import {
   Tee,
 } from './types';
 
+/**
+ * Parses golf handicap notation:
+ * - "+1.2" -> -1.2 (plus handicap, better than scratch)
+ * - "-1.2" -> -1.2 (plus handicap)
+ * - "12.4" -> 12.4 (regular handicap)
+ * - "" -> null
+ */
+export function parseHandicapInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('+')) {
+    const n = Number(trimmed.slice(1));
+    return Number.isNaN(n) ? null : n === 0 ? 0 : -Math.abs(n);
+  }
+  const n = Number(trimmed);
+  return Number.isNaN(n) ? null : n;
+}
+
+/**
+ * Formats a stored Handicap Index in golf notation (e.g., -1.2 -> "+1.2", 12.4 -> "12.4").
+ */
+export function formatHandicapIndex(val: number | null | undefined, fallback = '—'): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return fallback;
+  if (val < 0) return `+${Math.abs(val).toFixed(1)}`;
+  return val.toFixed(1);
+}
+
+/**
+ * Formats a Course / Playing Handicap integer in golf notation (e.g., -2 -> "+2", 14 -> "14").
+ */
+export function formatCourseHandicap(val: number | null | undefined, fallback = '—'): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return fallback;
+  if (val < 0) return `+${Math.abs(val)}`;
+  return String(val);
+}
+
 export function calculateCourseHandicap(
   handicapIndex: number | null | undefined,
   tee: Pick<Tee, 'courseRating' | 'slopeRating' | 'parTotal'>,
@@ -22,7 +58,9 @@ export function calculateCourseHandicap(
     return 0;
   }
   const effectiveIndex = holesCount === 9 ? handicapIndex / 2 : handicapIndex;
-  return Math.round(effectiveIndex * (tee.slopeRating / 113) + (tee.courseRating - tee.parTotal));
+  const raw = effectiveIndex * (tee.slopeRating / 113) + (tee.courseRating - tee.parTotal);
+  const rounded = Math.round(raw);
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function calculatePlayingHandicap(courseHandicap: number, allowancePct: number): number {
@@ -251,9 +289,9 @@ export function buildIndividualLeaderboard(bundle: EventBundle): IndividualLeade
       const strokeIndex = tee?.strokeIndex ?? Array.from({ length: 18 }, (_, i) => i + 1);
       const parTotal = tee?.parTotal ?? pars.slice(0, holesCount).reduce((a, b) => a + b, 0);
 
-      const courseHcp = score?.courseHandicap ?? resolveEntryCourseHandicap(entry, event, tee, holesCount);
-      const playingHcp =
-        score?.playingHandicap ?? calculatePlayingHandicap(courseHcp, event.handicapAllowancePct);
+      // Always compute Course & Playing Handicap live from current index/override, tee slope/rating, and allowance
+      const courseHcp = resolveEntryCourseHandicap(entry, event, tee, holesCount);
+      const playingHcp = calculatePlayingHandicap(courseHcp, event.handicapAllowancePct);
       const dots = allocateStrokeDots(playingHcp, strokeIndex, holesCount);
 
       const holes = score?.holes ?? new Array<number | null>(holesCount).fill(null);
@@ -515,8 +553,8 @@ export function buildTeamLeaderboard(bundle: EventBundle): TeamLeaderboardRow[] 
         const memberHoleData = teamEntries.map((entry) => {
           const s = scores.find((sc) => sc.roundId === round.id && sc.eventEntryId === entry.id);
           const tee = course?.tees.find((t) => t.id === (s?.teeId ?? entry.defaultTeeId)) ?? baseTee;
-          const ch = s?.courseHandicap ?? resolveEntryCourseHandicap(entry, event, tee, holesCount);
-          const ph = s?.playingHandicap ?? calculatePlayingHandicap(ch, event.handicapAllowancePct);
+          const ch = resolveEntryCourseHandicap(entry, event, tee, holesCount);
+          const ph = calculatePlayingHandicap(ch, event.handicapAllowancePct);
           const dots = allocateStrokeDots(ph, tee?.strokeIndex ?? strokeIndex, holesCount);
           return { holes: s?.holes ?? [], dots };
         });
@@ -793,8 +831,8 @@ export function calculateSkins(
         const course = venue?.course;
         const holesCount: 9 | 18 = course?.holesCount ?? 18;
         const tee = course?.tees.find((t) => t.id === teeId) ?? course?.tees[0];
-        const ch = s?.courseHandicap ?? resolveEntryCourseHandicap(entry, event, tee, holesCount);
-        const ph = s?.playingHandicap ?? calculatePlayingHandicap(ch, event.handicapAllowancePct);
+        const ch = resolveEntryCourseHandicap(entry, event, tee, holesCount);
+        const ph = calculatePlayingHandicap(ch, event.handicapAllowancePct);
         const skinsHcp =
           kind === 'net' &&
           event.skinsNetMaxHandicap !== null &&

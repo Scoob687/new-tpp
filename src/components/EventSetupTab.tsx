@@ -7,6 +7,7 @@ import {
 } from '@shared/types';
 import { generatePlaceWeights } from '@shared/golfEngine';
 import { api } from '../api';
+import { NumberInput } from './NumberInput';
 import { Plus, Trash2, Save, DollarSign, Layers, MapPin, Calendar } from 'lucide-react';
 
 interface EventSetupTabProps {
@@ -135,12 +136,11 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
               <label className="block text-xs font-medium text-slate-600">
                 Handicap Allowance (%)
               </label>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 max={150}
                 value={ev.handicapAllowancePct}
-                onChange={(e) => setEv({ ...ev, handicapAllowancePct: Number(e.target.value) })}
+                onChange={(val) => setEv({ ...ev, handicapAllowancePct: val ?? 100 })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
             </div>
@@ -173,12 +173,11 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                 <label className="block text-xs font-medium text-slate-600">
                   Best Balls Counted per Hole
                 </label>
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   max={4}
                   value={ev.bestBallCount}
-                  onChange={(e) => setEv({ ...ev, bestBallCount: Number(e.target.value) })}
+                  onChange={(val) => setEv({ ...ev, bestBallCount: val ?? 1 })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                 />
               </div>
@@ -186,10 +185,9 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
             {ev.primaryFormat === 'quota' && (
               <div>
                 <label className="block text-xs font-medium text-slate-600">Quota Base (e.g. 36)</label>
-                <input
-                  type="number"
+                <NumberInput
                   value={ev.quotaBase}
-                  onChange={(e) => setEv({ ...ev, quotaBase: Number(e.target.value) })}
+                  onChange={(val) => setEv({ ...ev, quotaBase: val ?? 36 })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                 />
               </div>
@@ -223,23 +221,21 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
             </label>
             <div>
               <label className="block text-xs font-medium text-slate-600">Gross Skins Pot ($)</label>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
-                step={10}
+                allowDecimal
                 value={ev.skinsGrossPot}
-                onChange={(e) => setEv({ ...ev, skinsGrossPot: Number(e.target.value) })}
+                onChange={(val) => setEv({ ...ev, skinsGrossPot: val ?? 0 })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600">Net Skins Pot ($)</label>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
-                step={10}
+                allowDecimal
                 value={ev.skinsNetPot}
-                onChange={(e) => setEv({ ...ev, skinsNetPot: Number(e.target.value) })}
+                onChange={(val) => setEv({ ...ev, skinsNetPot: val ?? 0 })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
             </div>
@@ -264,18 +260,12 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
               <label className="block text-xs font-medium text-slate-600">
                 Net Skins Max Handicap (Blank = No Cap)
               </label>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 max={54}
                 placeholder="e.g. 18 or 24"
-                value={ev.skinsNetMaxHandicap ?? ''}
-                onChange={(e) =>
-                  setEv({
-                    ...ev,
-                    skinsNetMaxHandicap: e.target.value === '' ? null : Number(e.target.value),
-                  })
-                }
+                value={ev.skinsNetMaxHandicap}
+                onChange={(val) => setEv({ ...ev, skinsNetMaxHandicap: val })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
             </div>
@@ -450,12 +440,11 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
           </h3>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500">Auto-flight {bundle.entries.length} players into</span>
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={8}
               value={autoFlightCount}
-              onChange={(e) => setAutoFlightCount(Number(e.target.value))}
+              onChange={(val) => setAutoFlightCount(val ?? 1)}
               className="w-14 rounded border border-slate-300 px-2 py-1 text-center text-xs"
             />
             <button
@@ -569,15 +558,14 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
               <div>
                 <label className="block text-xs font-medium text-slate-600">Total Prize Purse ($)</label>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
-                  step={10}
+                  allowDecimal
                   value={ev.payoutConfig.totalPurse}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setEv({
                       ...ev,
-                      payoutConfig: { ...ev.payoutConfig, totalPurse: Number(e.target.value) },
+                      payoutConfig: { ...ev.payoutConfig, totalPurse: val ?? 0 },
                     })
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold"
@@ -585,13 +573,12 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600">Gross Split (%)</label>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   max={100}
                   value={ev.payoutConfig.grossPct}
-                  onChange={(e) => {
-                    const g = Math.max(0, Math.min(100, Number(e.target.value)));
+                  onChange={(val) => {
+                    const g = Math.max(0, Math.min(100, val ?? 0));
                     setEv({
                       ...ev,
                       payoutConfig: { ...ev.payoutConfig, grossPct: g, netPct: 100 - g },
@@ -709,13 +696,12 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                         }}
                         className="w-32 accent-emerald-700"
                       />
-                      <input
-                        type="number"
+                      <NumberInput
                         min={1}
                         max={100}
                         value={payPct}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
+                        onChange={(val) => {
+                          const nextVal = val ?? 25;
                           if (fl.id === 0) {
                             setEv({
                               ...ev,
@@ -723,12 +709,12 @@ export const EventSetupTab: React.FC<EventSetupTabProps> = ({ bundle, courses, o
                                 ...ev.payoutConfig,
                                 flightSettings: {
                                   ...ev.payoutConfig.flightSettings,
-                                  [0]: { payFieldPct: val },
+                                  [0]: { payFieldPct: nextVal },
                                 },
                               },
                             });
                           } else {
-                            handleUpdateFlightPayPct(fl.id, val);
+                            handleUpdateFlightPayPct(fl.id, nextVal);
                           }
                         }}
                         className="w-16 rounded border border-slate-300 bg-white px-2 py-1 text-center text-xs font-semibold"

@@ -3,6 +3,7 @@ import { EventBundle, FORMAT_DEFINITIONS, ScoreRecord } from '@shared/types';
 import {
   allocateStrokeDots,
   calculatePlayingHandicap,
+  formatCourseHandicap,
   resolveEntryCourseHandicap,
   sumHoles,
 } from '@shared/golfEngine';
@@ -85,21 +86,25 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
         course?.tees.find((t) => t.id === (existing?.teeId ?? ctx.teeId)) ??
         course?.tees.find((t) => t.gender === (entry.player?.gender ?? 'M')) ??
         course?.tees[0];
-      const ch = existing?.courseHandicap ?? resolveEntryCourseHandicap(entry, bundle.event, tee, holesCount);
-      const ph =
-        existing?.playingHandicap ??
-        calculatePlayingHandicap(ch, bundle.event.handicapAllowancePct);
+      // Always compute CH & PH live from current index/override, tee slope/rating, and allowance
+      const ch = resolveEntryCourseHandicap(entry, bundle.event, tee, holesCount);
+      const ph = calculatePlayingHandicap(ch, bundle.event.handicapAllowancePct);
+
+      const holesArr = existing?.holes
+        ? [...existing.holes]
+        : new Array<number | null>(holesCount).fill(null);
+      const grossVal = sumHoles(holesArr, 0, holesCount) ?? existing?.grossTotal ?? null;
 
       initial[entry.id] = {
         roundId: selectedRound.id,
         eventEntryId: entry.id,
         eventVenueId: venueId,
         teeId: tee?.id ?? null,
-        holes: existing?.holes ? [...existing.holes] : new Array<number | null>(holesCount).fill(null),
-        grossTotal: existing?.grossTotal ?? null,
+        holes: holesArr,
+        grossTotal: grossVal,
         courseHandicap: ch,
         playingHandicap: ph,
-        netTotal: existing?.netTotal ?? null,
+        netTotal: grossVal !== null ? grossVal - ph : null,
         status: existing?.status ?? 'ok',
       };
     }
@@ -385,7 +390,7 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                     {venue?.label || course?.name || 'Course'} • {tee?.name || 'Default Tee'}
                   </span>
                   <span className="text-xs text-slate-600">
-                    CH: <strong>{draft.playingHandicap}</strong>
+                    CH: <strong>{formatCourseHandicap(draft.playingHandicap)}</strong>
                   </span>
                 </div>
 
@@ -508,7 +513,9 @@ export const ScoreEntryTab: React.FC<ScoreEntryTabProps> = ({ bundle, onRefresh 
                         {tee?.parTotal ?? 72}
                       </td>
                       <td className="border border-slate-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
-                        -{draft.playingHandicap}
+                        {draft.playingHandicap < 0
+                          ? `+${Math.abs(draft.playingHandicap)}`
+                          : `-${draft.playingHandicap}`}
                       </td>
                     </tr>
 

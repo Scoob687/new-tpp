@@ -1,7 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import { Course, Player } from '@shared/types';
+import {
+  calculateCourseHandicap,
+  formatCourseHandicap,
+  formatHandicapIndex,
+  parseHandicapInput,
+} from '@shared/golfEngine';
 import { api } from '../api';
+import { HandicapInput } from '../components/NumberInput';
 import { Plus, Upload, Trash2, Search, Edit3, Download } from 'lucide-react';
 
 interface PlayersPageProps {
@@ -32,18 +39,32 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<Omit<Player, 'id'>>(EMPTY_PLAYER);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [previewCourseId, setPreviewCourseId] = useState<number>(courses[0]?.id ?? 0);
+  const [previewTeeId, setPreviewTeeId] = useState<number>(courses[0]?.tees[0]?.id ?? 0);
+  const [sortBy, setSortBy] = useState<'name' | 'index'>('name');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const previewCourse = courses.find((c) => c.id === previewCourseId) ?? courses[0];
+  const previewTee =
+    previewCourse?.tees.find((t) => t.id === previewTeeId) ?? previewCourse?.tees[0];
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return players;
-    return players.filter(
-      (p) =>
-        `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
-        p.ghinNumber.toLowerCase().includes(q) ||
-        p.divisionTag.toLowerCase().includes(q)
-    );
-  }, [players, search]);
+    const base = !q
+      ? players
+      : players.filter(
+          (p) =>
+            `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
+            p.ghinNumber.toLowerCase().includes(q) ||
+            p.divisionTag.toLowerCase().includes(q)
+        );
+    return [...base].sort((a, b) => {
+      if (sortBy === 'index') {
+        return (a.handicapIndex ?? 999) - (b.handicapIndex ?? 999) || a.lastName.localeCompare(b.lastName);
+      }
+      return a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
+    });
+  }, [players, search, sortBy]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,11 +119,10 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
 
           const idxRaw =
             norm.handicapindex || norm.hcpindex || norm.index || norm.hi || norm.handicap || '';
-          const parsedIdx = idxRaw !== '' && !Number.isNaN(Number(idxRaw)) ? Number(idxRaw) : null;
+          const parsedIdx = parseHandicapInput(idxRaw);
 
           const customRaw = norm.customhandicap || norm.coursehandicap || norm.leaguehandicap || '';
-          const parsedCustom =
-            customRaw !== '' && !Number.isNaN(Number(customRaw)) ? Number(customRaw) : null;
+          const parsedCustom = parseHandicapInput(customRaw);
 
           const genderVal = (norm.gender || norm.sex || 'M').toUpperCase().startsWith('F') ? 'F' : 'M';
 
@@ -263,18 +283,13 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600">WHS Handicap Index</label>
-              <input
-                type="number"
-                step="0.1"
-                value={form.handicapIndex ?? ''}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    handicapIndex: e.target.value === '' ? null : Number(e.target.value),
-                  })
-                }
-                placeholder="e.g. 12.4 (or -1.2 for +1.2)"
+              <label className="block text-xs font-medium text-slate-600">
+                WHS Handicap Index (type +1.2 for plus)
+              </label>
+              <HandicapInput
+                value={form.handicapIndex}
+                onChange={(val) => setForm({ ...form, handicapIndex: val })}
+                placeholder="e.g. 12.4 or +1.2"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -282,17 +297,10 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
               <label className="block text-xs font-medium text-slate-600">
                 Custom League Handicap
               </label>
-              <input
-                type="number"
-                step="0.1"
-                value={form.customHandicap ?? ''}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    customHandicap: e.target.value === '' ? null : Number(e.target.value),
-                  })
-                }
-                placeholder="Manual / Custom software"
+              <HandicapInput
+                value={form.customHandicap}
+                onChange={(val) => setForm({ ...form, customHandicap: val })}
+                placeholder="e.g. 14 or +2"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -375,10 +383,10 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
         </form>
       )}
 
-      {/* Search & Table */}
+      {/* Search, Sort & Course Handicap Preview Bar */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 p-4">
-          <div className="relative w-full max-w-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+          <div className="relative w-full max-w-xs">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -388,7 +396,50 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
             />
           </div>
-          <span className="text-xs font-medium text-slate-500">{filtered.length} players</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-slate-600">Sort:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'name' | 'index')}
+              className="rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium"
+            >
+              <option value="name">Name (A–Z)</option>
+              <option value="index">Handicap (Low → High)</option>
+            </select>
+            {courses.length > 0 && (
+              <>
+                <span className="ml-2 font-semibold text-slate-600">CH Tee:</span>
+                <select
+                  value={previewCourse?.id ?? ''}
+                  onChange={(e) => {
+                    const cid = Number(e.target.value);
+                    setPreviewCourseId(cid);
+                    const c = courses.find((cr) => cr.id === cid);
+                    setPreviewTeeId(c?.tees[0]?.id ?? 0);
+                  }}
+                  className="rounded-lg border border-slate-300 px-2 py-1.5"
+                >
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={previewTee?.id ?? ''}
+                  onChange={(e) => setPreviewTeeId(Number(e.target.value))}
+                  className="rounded-lg border border-slate-300 px-2 py-1.5"
+                >
+                  {previewCourse?.tees.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.courseRating}/{t.slopeRating})
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <span className="ml-2 font-medium text-slate-500">{filtered.length} players</span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -398,7 +449,8 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
                 <th className="px-4 py-3">Player</th>
                 <th className="px-4 py-3">GHIN #</th>
                 <th className="px-4 py-3">Gender / Div</th>
-                <th className="px-4 py-3 text-right">WHS Index</th>
+                <th className="px-4 py-3 text-right">Index</th>
+                <th className="px-4 py-3 text-right">CH</th>
                 <th className="px-4 py-3 text-right">Custom Hcp</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -406,61 +458,81 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({ players, courses, onRe
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
                     No players found. Add players manually or import a CSV file.
                   </td>
                 </tr>
               ) : (
-                filtered.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">
-                      {p.lastName}, {p.firstName}
-                      {p.email && <div className="text-xs font-normal text-slate-400">{p.email}</div>}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.ghinNumber || '—'}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {p.gender} • {p.divisionTag || 'Open'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-medium">
-                      {p.handicapIndex !== null ? p.handicapIndex.toFixed(1) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono">
-                      {p.customHandicap !== null ? (
-                        <span
-                          className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                            p.useCustomHandicap
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
+                filtered.map((p) => {
+                  const playerTee =
+                    previewTee ??
+                    courses
+                      .find((c) => c.id === p.homeCourseId)
+                      ?.tees.find((t) => t.id === p.homeTeeId);
+                  const chVal = p.useCustomHandicap && p.customHandicap !== null
+                    ? Math.round(p.customHandicap)
+                    : playerTee && p.handicapIndex !== null
+                    ? calculateCourseHandicap(
+                        p.handicapIndex,
+                        playerTee,
+                        previewCourse?.holesCount ?? 18
+                      )
+                    : null;
+
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        {p.lastName}, {p.firstName}
+                        {p.email && <div className="text-xs font-normal text-slate-400">{p.email}</div>}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.ghinNumber || '—'}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {p.gender} • {p.divisionTag || 'Open'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium">
+                        {formatHandicapIndex(p.handicapIndex)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-emerald-800">
+                        {formatCourseHandicap(chVal)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {p.customHandicap !== null ? (
+                          <span
+                            className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                              p.useCustomHandicap
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {formatCourseHandicap(Math.round(p.customHandicap))}
+                            {p.useCustomHandicap ? ' (Active)' : ''}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={() => handleEdit(p)}
+                          className="mr-1 rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                         >
-                          {p.customHandicap}
-                          {p.useCustomHandicap ? ' (Active)' : ''}
-                        </span>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => handleEdit(p)}
-                        className="mr-1 rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={async () => {
-                          if (confirm(`Delete ${p.firstName} ${p.lastName}?`)) {
-                            await api.deletePlayer(p.id);
-                            await onRefresh();
-                          }
-                        }}
-                        className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (confirm(`Delete ${p.firstName} ${p.lastName}?`)) {
+                              await api.deletePlayer(p.id);
+                              await onRefresh();
+                            }
+                          }}
+                          className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

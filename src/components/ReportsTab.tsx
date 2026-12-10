@@ -8,10 +8,13 @@ import {
   calculateEventPayouts,
   calculatePlayingHandicap,
   calculateSkins,
+  formatCourseHandicap,
+  formatHandicapIndex,
   IndividualLeaderboardRow,
   resolveEntryCourseHandicap,
 } from '@shared/golfEngine';
 import { Form405ScorecardPage, ScorecardDisplayOptions } from './Form405ScorecardPage';
+import { NumberInput } from './NumberInput';
 import { Printer, FileDown, Image as ImageIcon } from 'lucide-react';
 
 interface ReportsTabProps {
@@ -636,29 +639,25 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="inline-flex items-center gap-1">
                     <span className="font-semibold text-slate-600">Top Offset (mm):</span>
-                    <input
-                      type="number"
-                      step={0.5}
+                    <NumberInput
+                      allowDecimal
+                      allowNegative
                       min={-15}
                       max={15}
                       value={scOpts.offsetTopMm}
-                      onChange={(e) =>
-                        setScOpts({ ...scOpts, offsetTopMm: Number(e.target.value) })
-                      }
+                      onChange={(val) => setScOpts({ ...scOpts, offsetTopMm: val ?? 0 })}
                       className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-center"
                     />
                   </label>
                   <label className="inline-flex items-center gap-1">
                     <span className="font-semibold text-slate-600">Left Offset (mm):</span>
-                    <input
-                      type="number"
-                      step={0.5}
+                    <NumberInput
+                      allowDecimal
+                      allowNegative
                       min={-15}
                       max={15}
                       value={scOpts.offsetLeftMm}
-                      onChange={(e) =>
-                        setScOpts({ ...scOpts, offsetLeftMm: Number(e.target.value) })
-                      }
+                      onChange={(val) => setScOpts({ ...scOpts, offsetLeftMm: val ?? 0 })}
                       className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-center"
                     />
                   </label>
@@ -991,9 +990,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                               if (scOpts.showFlight && fl) sub.push(fl);
                               if (scOpts.showTeeName && pTee?.name) sub.push(pTee.name);
                               if (scOpts.showHandicapIndex && entry.handicapIndexSnapshot !== null) {
-                                sub.push(`Idx ${entry.handicapIndexSnapshot.toFixed(1)}`);
+                                sub.push(`Idx ${formatHandicapIndex(entry.handicapIndexSnapshot)}`);
                               }
-                              if (scOpts.showCoursePlayingHcp) sub.push(`CH ${ph}`);
+                              if (scOpts.showCoursePlayingHcp) sub.push(`CH ${formatCourseHandicap(ph)}`);
 
                               return (
                                 <tr
@@ -1180,7 +1179,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                               {en.player?.lastName}, {en.player?.firstName}
                             </span>
                             <span className="text-[11px] text-slate-600">
-                              {[fl, tee?.name, `CH ${ph}`, m.isWalking ? 'Walk' : 'Ride']
+                              {[fl, tee?.name, `CH ${formatCourseHandicap(ph)}`, m.isWalking ? 'Walk' : 'Ride']
                                 .filter(Boolean)
                                 .join(' • ')}
                             </span>
@@ -1235,10 +1234,10 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       {row.venueLabel} • {row.teeName}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
-                      {row.index !== null ? row.index.toFixed(1) : '—'}
+                      {formatHandicapIndex(row.index)}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold">
-                      {row.ph}
+                      {formatCourseHandicap(row.ph)}
                     </td>
                   </tr>
                 ))}
@@ -1324,7 +1323,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                       </td>
                       <td className="border border-slate-300 px-3 py-1.5">{row.flightName || '—'}</td>
                       <td className="border border-slate-300 px-3 py-1.5 text-right font-mono font-semibold">
-                        {row.ph}
+                        {formatCourseHandicap(row.ph)}
                       </td>
                       <td className="border border-slate-300 px-3 py-1.5 text-center">
                         <span className="inline-block h-5 w-5 rounded border-2 border-slate-700 bg-white" />
@@ -1378,10 +1377,10 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ bundle }) => {
                     <td className="border border-slate-300 px-2.5 py-1.5">{row.teeName}</td>
                     <td className="border border-slate-300 px-2.5 py-1.5">{row.mode}</td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
-                      {row.index !== null ? row.index.toFixed(1) : '—'}
+                      {formatHandicapIndex(row.index)}
                     </td>
                     <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold">
-                      {row.ph}
+                      {formatCourseHandicap(row.ph)}
                     </td>
                   </tr>
                 ))}

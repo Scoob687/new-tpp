@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { EventBundle, PairingGroup, Player } from '@shared/types';
+import { formatHandicapIndex } from '@shared/golfEngine';
 import { api } from '../api';
+import { NumberInput } from './NumberInput';
 import {
   Wand2,
   Plus,
@@ -487,7 +489,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                       {en.player?.lastName}, {en.player?.firstName}
                     </span>
                     <span className="text-[10px] text-slate-500">
-                      ({en.handicapIndexSnapshot ?? 'NH'})
+                      ({formatHandicapIndex(en.handicapIndexSnapshot, 'NH')})
                     </span>
                   </div>
                 ))}
@@ -538,7 +540,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-[11px] text-slate-500">
-                          {p.handicapIndex !== null ? p.handicapIndex.toFixed(1) : 'NH'}
+                          {formatHandicapIndex(p.handicapIndex, 'NH')}
                         </span>
                         {!alreadyInEvent && (
                           <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
@@ -593,14 +595,13 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                     />
                     <div className="flex items-center gap-1 text-xs">
                       <span className="text-slate-500">Hole</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={1}
                         max={18}
                         value={g.startingHole}
-                        onChange={(e) => {
+                        onChange={(val) => {
                           const next = [...localGroups];
-                          next[gIdx] = { ...g, startingHole: Number(e.target.value) };
+                          next[gIdx] = { ...g, startingHole: val ?? 1 };
                           updateGroups(next);
                         }}
                         className="w-12 rounded border border-slate-300 px-1.5 py-0.5 text-center text-xs font-semibold"
@@ -700,7 +701,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                                 : `#${m.eventEntryId}`}
                             </span>
                             <span className="text-slate-500">
-                              ({entry?.handicapIndexSnapshot ?? 'NH'})
+                              ({formatHandicapIndex(entry?.handicapIndexSnapshot, 'NH')})
                             </span>
                           </div>
 
@@ -820,7 +821,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({ bundle, allPlayers, on
                       <option value="">+ Add unassigned player to Group {g.groupNumber}...</option>
                       {unassignedEntries.map((en) => (
                         <option key={en.id} value={en.id}>
-                          {en.player?.lastName}, {en.player?.firstName} ({en.handicapIndexSnapshot ?? 'NH'})
+                          {en.player?.lastName}, {en.player?.firstName} ({formatHandicapIndex(en.handicapIndexSnapshot, 'NH')})
                         </option>
                       ))}
                     </select>

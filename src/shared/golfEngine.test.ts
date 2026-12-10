@@ -9,12 +9,15 @@ import {
   calculateScrambleTeamHandicap,
   calculateSkins,
   floorToHalfDollar,
+  formatCourseHandicap,
+  formatHandicapIndex,
   generatePlaceWeights,
+  parseHandicapInput,
 } from './golfEngine';
 import { DEFAULT_PAYOUT_CONFIG, DEFAULT_STABLEFORD_POINTS, EventBundle } from './types';
 
 describe('WHS Course Handicap & Stroke Dots', () => {
-  it('computes 18-hole WHS Course Handicap accurately', () => {
+  it('computes 18-hole WHS Course Handicap accurately including plus handicaps', () => {
     const ch = calculateCourseHandicap(12.4, {
       courseRating: 71.8,
       slopeRating: 128,
@@ -22,6 +25,20 @@ describe('WHS Course Handicap & Stroke Dots', () => {
     });
     // 12.4 * (128 / 113) + (71.8 - 72) = 14.046 - 0.2 = 13.846 -> 14
     expect(ch).toBe(14);
+
+    // Plus handicap: +1.2 parses to -1.2 and formats back to "+1.2"
+    const plusIdx = parseHandicapInput('+1.2');
+    expect(plusIdx).toBe(-1.2);
+    expect(formatHandicapIndex(plusIdx)).toBe('+1.2');
+
+    const plusCh = calculateCourseHandicap(plusIdx, {
+      courseRating: 72.0,
+      slopeRating: 130,
+      parTotal: 72,
+    });
+    // -1.2 * (130 / 113) + 0 = -1.38 -> -1 (displays as "+1")
+    expect(plusCh).toBe(-1);
+    expect(formatCourseHandicap(plusCh)).toBe('+1');
   });
 
   it('distributes stroke dots for single, >18, and plus handicaps', () => {
@@ -540,7 +557,10 @@ describe('Multi-Venue Stroke Play, Skins & Payouts', () => {
           netTotal: 66,
         },
       ],
-      entries: sampleBundle.entries.slice(0, 2),
+      entries: [
+        { ...sampleBundle.entries[0], manualCourseHandicap: 0 },
+        { ...sampleBundle.entries[1], manualCourseHandicap: 24 },
+      ],
     };
 
     const lb = buildIndividualLeaderboard(cappedBundle);

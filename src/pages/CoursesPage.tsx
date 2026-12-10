@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Course, Tee } from '@shared/types';
 import { api } from '../api';
+import { NumberInput } from '../components/NumberInput';
 import { Plus, Trash2, MapPin, Flag, CheckCircle2, AlertTriangle, Download, Upload } from 'lucide-react';
 
 interface CoursesPageProps {
@@ -454,23 +455,23 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-600">Course Rating</label>
-                      <input
-                        type="number"
-                        step="0.1"
+                      <NumberInput
+                        allowDecimal
                         value={editingTee.courseRating}
-                        onChange={(e) =>
-                          setEditingTee({ ...editingTee, courseRating: Number(e.target.value) })
+                        onChange={(val) =>
+                          setEditingTee({ ...editingTee, courseRating: val ?? 0 })
                         }
                         className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-600">Slope Rating</label>
-                      <input
-                        type="number"
+                      <NumberInput
+                        min={55}
+                        max={155}
                         value={editingTee.slopeRating}
-                        onChange={(e) =>
-                          setEditingTee({ ...editingTee, slopeRating: Number(e.target.value) })
+                        onChange={(val) =>
+                          setEditingTee({ ...editingTee, slopeRating: val ?? 113 })
                         }
                         className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
                       />
@@ -507,14 +508,13 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
                           </td>
                           {Array.from({ length: selectedCourse.holesCount }, (_, i) => (
                             <td key={i} className="border border-slate-300 bg-white p-0.5">
-                              <input
-                                type="number"
+                              <NumberInput
                                 min={3}
                                 max={6}
-                                value={editingTee.pars[i] ?? 4}
-                                onChange={(e) => {
+                                value={editingTee.pars[i] ?? null}
+                                onChange={(val) => {
                                   const next = [...editingTee.pars];
-                                  next[i] = Number(e.target.value);
+                                  next[i] = val ?? 0;
                                   setEditingTee({ ...editingTee, pars: next });
                                 }}
                                 className="w-10 rounded py-0.5 text-center text-xs focus:bg-emerald-50 focus:outline-none"
@@ -533,14 +533,13 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
                           </td>
                           {Array.from({ length: selectedCourse.holesCount }, (_, i) => (
                             <td key={i} className="border border-slate-300 bg-white p-0.5">
-                              <input
-                                type="number"
+                              <NumberInput
                                 min={1}
                                 max={selectedCourse.holesCount}
-                                value={editingTee.strokeIndex[i] ?? i + 1}
-                                onChange={(e) => {
+                                value={editingTee.strokeIndex[i] ?? null}
+                                onChange={(val) => {
                                   const next = [...editingTee.strokeIndex];
-                                  next[i] = Number(e.target.value);
+                                  next[i] = val ?? 0;
                                   setEditingTee({ ...editingTee, strokeIndex: next });
                                 }}
                                 className="w-10 rounded py-0.5 text-center text-xs focus:bg-emerald-50 focus:outline-none"
@@ -555,12 +554,11 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ courses, onRefresh }) 
                           </td>
                           {Array.from({ length: selectedCourse.holesCount }, (_, i) => (
                             <td key={i} className="border border-slate-300 bg-white p-0.5">
-                              <input
-                                type="number"
-                                value={editingTee.yardages[i] ?? 380}
-                                onChange={(e) => {
+                              <NumberInput
+                                value={editingTee.yardages[i] || null}
+                                onChange={(val) => {
                                   const next = [...editingTee.yardages];
-                                  next[i] = Number(e.target.value);
+                                  next[i] = val ?? 0;
                                   setEditingTee({ ...editingTee, yardages: next });
                                 }}
                                 className="w-11 rounded py-0.5 text-center text-xs focus:bg-emerald-50 focus:outline-none"
