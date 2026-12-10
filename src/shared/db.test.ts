@@ -152,6 +152,20 @@ describe('TppDatabase Integration', () => {
     expect(savedG0.members[0].isWalking).toBe(true);
     expect(savedG0.members[1].isWalking).toBe(false);
 
+    // Regression test: changing defaultTeeId in Players & Teams syncs pairing_members.tee_id at same course,
+    // and updating player handicapIndex in Master Roster syncs active event_entries.handicap_index_snapshot
+    const whiteTeeId = afterPairings.venues[0].course!.tees[1].id;
+    db2.bulkUpdateEventEntries([{ id: e1.id, defaultTeeId: whiteTeeId, handicapIndexSnapshot: -1.2 }]);
+    const afterTeeSync = db2.getEventBundle(eventId)!;
+    const syncedMember = afterTeeSync.groups
+      .find((g) => g.roundId === r1.id)!
+      .members.find((m) => m.eventEntryId === e1.id)!;
+    expect(syncedMember.teeId).toBe(whiteTeeId);
+
+    db2.updatePlayer(e1.playerId, { handicapIndex: -1.5 });
+    const afterPlayerUpdate = db2.getEventBundle(eventId)!;
+    expect(afterPlayerUpdate.entries.find((en) => en.id === e1.id)!.handicapIndexSnapshot).toBe(-1.5);
+
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

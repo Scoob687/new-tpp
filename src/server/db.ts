@@ -611,6 +611,16 @@ export class TppDatabase {
         id,
       ]
     );
+
+    // Keep active/setup tournament entry snapshots in sync when a player's handicap is updated in Master Roster
+    if (p.handicapIndex !== undefined) {
+      this.run(
+        `UPDATE event_entries SET handicap_index_snapshot = ?
+         WHERE player_id = ? AND event_id IN (SELECT id FROM events WHERE status != 'completed')`,
+        [p.handicapIndex, id]
+      );
+    }
+
     this.persist();
     return this.mapPlayer(this.queryOne('SELECT * FROM players WHERE id = ?', [id])!);
   }
@@ -1171,6 +1181,7 @@ export class TppDatabase {
     for (const entry of entries) {
       const ex = this.queryOne('SELECT * FROM event_entries WHERE id = ?', [entry.id]);
       if (!ex) continue;
+      const nextTeeId = entry.defaultTeeId !== undefined ? entry.defaultTeeId : ex.default_tee_id;
       this.run(
         `UPDATE event_entries SET flight_id=?, team_id=?, handicap_index_snapshot=?, manual_course_handicap=?,
          default_tee_id=?, paid_entry=?, in_gross_skins=?, in_net_skins=? WHERE id=?`,
@@ -1183,13 +1194,32 @@ export class TppDatabase {
           entry.manualCourseHandicap !== undefined
             ? entry.manualCourseHandicap
             : ex.manual_course_handicap,
-          entry.defaultTeeId !== undefined ? entry.defaultTeeId : ex.default_tee_id,
+          nextTeeId,
           entry.paidEntry !== undefined ? (entry.paidEntry ? 1 : 0) : ex.paid_entry,
           entry.inGrossSkins !== undefined ? (entry.inGrossSkins ? 1 : 0) : ex.in_gross_skins,
           entry.inNetSkins !== undefined ? (entry.inNetSkins ? 1 : 0) : ex.in_net_skins,
           entry.id,
         ]
       );
+
+      // Keep pairing_members.tee_id synced for any pairing groups at the same course as the selected tee
+      if (nextTeeId) {
+        const teeRow = this.queryOne<{ course_id: number }>('SELECT course_id FROM tees WHERE id = ?', [
+          nextTeeId,
+        ]);
+        if (teeRow) {
+          this.run(
+            `UPDATE pairing_members SET tee_id = ?
+             WHERE event_entry_id = ?
+               AND group_id IN (
+                 SELECT pg.id FROM pairing_groups pg
+                 JOIN event_venues ev ON pg.event_venue_id = ev.id
+                 WHERE ev.course_id = ?
+               )`,
+            [nextTeeId, entry.id, teeRow.course_id]
+          );
+        }
+      }
     }
     this.persist();
   }

@@ -57,8 +57,22 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
   const defaultEventTee = primaryCourse?.tees[0];
   const flightMap = useMemo(() => new Map(bundle.flights.map((f) => [f.id, f])), [bundle.flights]);
 
+  // Map each entry to its currently assigned pairing tee (if paired) so Entries & Scorecards always agree
+  const pairedTeeByEntry = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const g of bundle.groups) {
+      for (const m of g.members) {
+        if (m.teeId && !map.has(m.eventEntryId)) {
+          map.set(m.eventEntryId, m.teeId);
+        }
+      }
+    }
+    return map;
+  }, [bundle.groups]);
+
   const getEntryTeeInfo = (en: EventEntry) => {
-    const found = allVenueTees.find((item) => item.tee.id === en.defaultTeeId);
+    const activeTeeId = en.defaultTeeId ?? pairedTeeByEntry.get(en.id) ?? null;
+    const found = allVenueTees.find((item) => item.tee.id === activeTeeId);
     if (found) return found;
     const genderTee = allVenueTees.find(
       (item) => item.tee.gender === (en.player?.gender ?? 'M')
@@ -437,8 +451,8 @@ export const EventEntriesTab: React.FC<EventEntriesTabProps> = ({
                         {allVenueTees.map((item) => (
                           <option key={item.tee.id} value={item.tee.id}>
                             {bundle.venues.length > 1
-                              ? `${item.venueLabel} — ${item.tee.name}`
-                              : item.tee.name}
+                              ? `${item.venueLabel} — ${item.tee.name} (${item.tee.courseRating}/${item.tee.slopeRating})`
+                              : `${item.tee.name} (${item.tee.courseRating}/${item.tee.slopeRating})`}
                           </option>
                         ))}
                       </select>
